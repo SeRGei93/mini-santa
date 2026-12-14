@@ -72,6 +72,21 @@ export interface RoomMessageRow {
   created_at: string;
 }
 
+export interface RoomDateOptionRow {
+  id: number;
+  room_id: string;
+  label: string;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface RoomDateVoteRow {
+  option_id: number;
+  room_id: string;
+  user_id: number;
+  created_at: string;
+}
+
 let dbInstance: Database.Database | null = null;
 
 export function getDb(customPath?: string): Database.Database {
@@ -160,6 +175,28 @@ export function getDb(customPath?: string): Database.Database {
 
     CREATE INDEX IF NOT EXISTS idx_room_messages_room
       ON room_messages (room_id, id);
+
+    CREATE TABLE IF NOT EXISTS room_date_options (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_room_date_options_room
+      ON room_date_options (room_id, sort_order, id);
+
+    CREATE TABLE IF NOT EXISTS room_date_votes (
+      option_id INTEGER NOT NULL REFERENCES room_date_options(id) ON DELETE CASCADE,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (option_id, user_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_room_date_votes_room
+      ON room_date_votes (room_id, option_id);
   `);
 
   try {

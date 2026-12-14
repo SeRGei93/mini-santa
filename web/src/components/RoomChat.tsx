@@ -31,12 +31,14 @@ export function RoomChat({
   isOwner,
   onToast,
   onCountChange,
+  heightClass = 'h-[340px]',
 }: {
   roomId: string;
   ownerId: number;
   isOwner: boolean;
   onToast: (msg: string) => void;
   onCountChange?: (count: number) => void;
+  heightClass?: string;
 }) {
   const [messages, setMessages] = useState<RoomChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,7 +124,7 @@ export function RoomChat({
   };
 
   return (
-    <div className="glass-card flex h-[450px] flex-col overflow-hidden rounded-3xl">
+    <div className={`glass-card flex ${heightClass} flex-col overflow-hidden rounded-3xl`}>
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3 text-xs text-amber-100/75">
         <MessagesSquare className="h-4 w-4 shrink-0 text-amber-300" />
         <span>Общий чат комнаты — сообщения видны всем участникам</span>

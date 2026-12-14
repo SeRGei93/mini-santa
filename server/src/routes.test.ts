@@ -566,3 +566,211 @@ test('participant self-leave: works in lobby, clears exclusions, blocked for own
 
   await app.close();
 });
+
+test('date poll: create with pollDates, multi-choice vote toggle, visible progress & voters, owner-only PUT preserves votes on unchanged labels', async () => {
+  const { app } = await createTestApp();
+
+  // 1. Create room with initial pollDates (including whitespace & blank entry)
+  const createRes = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: authHeader(1001),
+    payload: {
+      title: 'Голосование за дату тест',
+      pollDates: [' 25 декабря ', '', '27 декабря', '30 декабря'],
+    },
+  });
+  assert.equal(createRes.statusCode, 201);
+  const { id: roomId, code } = createRes.json() as { id: string; code: string };
+
+  // Create a second room to verify cross-room optionId isolation
+  const otherRoomRes = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: authHeader(1001),
+    payload: { title: 'Другая комната', pollDates: ['1 января'] },
+  });
+  const { id: otherRoomId } = otherRoomRes.json() as { id: string };
+  const otherRoomDetail = (
+    await app.inject({
+      method: 'GET',
+      url: `/api/rooms/${otherRoomId}`,
+      headers: authHeader(1001),
+    })
+  ).json() as { datePoll: { options: Array<{ id: number; label: string }> } };
+  const foreignOptionId = otherRoomDetail.datePoll.options[0].id;
+
+  // Users 1002 and 1003 join roomId (total 3 participants)
+  for (const uid of [1002, 1003]) {
+    const joinRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms/join',
+      headers: authHeader(uid),
+      payload: { code },
+    });
+    assert.equal(joinRes.statusCode, 200);
+  }
+
+  // Verify initial options in GET /api/rooms/:id
+  const initialDetail = (
+    await app.inject({
+      method: 'GET',
+      url: `/api/rooms/${roomId}`,
+      headers: authHeader(1001),
+    })
+  ).json() as {
+    datePoll: {
+      options: Array<{
+        id: number;
+        label: string;
+        voteCount: number;
+        percent: number;
+        votedByMe: boolean;
+        voters: Array<{ id: number }>;
+      }>;
+      totalParticipants: number;
+      totalVoters: number;
+    };
+  };
+
+  assert.equal(initialDetail.datePoll.totalParticipants, 3);
+  assert.equal(initialDetail.datePoll.totalVoters, 0);
+  assert.deepEqual(
+    initialDetail.datePoll.options.map((o) => o.label),
+    ['25 декабря', '27 декабря', '30 декабря']
+  );
+
+  const [opt1, opt2, opt3] = initialDetail.datePoll.options;
+
+  // 2. Non-owner cannot PUT /date-poll
+  const nonOwnerPut = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/date-poll`,
+    headers: authHeader(1002),
+    payload: { options: ['31 декабря'] },
+  });
+  assert.equal(nonOwnerPut.statusCode, 403);
+
+  // 3. Non-participant (1004) cannot vote
+  const outsiderVote = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/date-poll/vote`,
+    headers: authHeader(1004),
+    payload: { optionId: opt1.id },
+  });
+  assert.equal(outsiderVote.statusCode, 403);
+
+  // Voting for an option from another room returns 404
+  const foreignVote = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/date-poll/vote`,
+    headers: authHeader(1001),
+    payload: { optionId: foreignOptionId },
+  });
+  assert.equal(foreignVote.statusCode, 404);
+
+  // 4. Multi-choice voting: 1001 votes for opt1 and opt2; 1002 votes for opt2 and opt3
+  const v1 = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/date-poll/vote`,
+    headers: authHeader(1001),
+    payload: { optionId: opt1.id },
+  });
+  assert.equal(v1.statusCode, 200);
+  assert.deepEqual(v1.json(), { voted: true });
+
+  const v2 = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/date-poll/vote`,
+    headers: authHeader(1001),
+    payload: { optionId: opt2.id },
+  });
+  assert.equal(v2.statusCode, 200);
+  assert.deepEqual(v2.json(), { voted: true });
+
+  await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/date-poll/vote`,
+    headers: authHeader(1002),
+    payload: { optionId: opt2.id },
+  });
+  await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/date-poll/vote`,
+    headers: authHeader(1002),
+    payload: { optionId: opt3.id },
+  });
+
+  // Toggle off 1001's vote on opt1
+  const toggleOff = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/date-poll/vote`,
+    headers: authHeader(1001),
+    payload: { optionId: opt1.id },
+  });
+  assert.equal(toggleOff.statusCode, 200);
+  assert.deepEqual(toggleOff.json(), { voted: false });
+
+  // Check GET /api/rooms/:id as user 1001
+  const afterVotes = (
+    await app.inject({
+      method: 'GET',
+      url: `/api/rooms/${roomId}`,
+      headers: authHeader(1001),
+    })
+  ).json() as typeof initialDetail;
+
+  assert.equal(afterVotes.datePoll.totalParticipants, 3);
+  assert.equal(afterVotes.datePoll.totalVoters, 2); // 1001 and 1002
+  const [a1, a2, a3] = afterVotes.datePoll.options;
+  assert.equal(a1.voteCount, 0);
+  assert.equal(a1.percent, 0);
+  assert.equal(a1.votedByMe, false);
+
+  assert.equal(a2.voteCount, 2);
+  assert.equal(a2.percent, 67); // Math.round(2/3 * 100)
+  assert.equal(a2.votedByMe, true);
+  assert.deepEqual(
+    a2.voters.map((u) => u.id).sort((x, y) => x - y),
+    [1001, 1002]
+  );
+
+  assert.equal(a3.voteCount, 1);
+  assert.equal(a3.percent, 33);
+  assert.equal(a3.votedByMe, false);
+  assert.deepEqual(
+    a3.voters.map((u) => u.id),
+    [1002]
+  );
+
+  // 5. Owner updates options: keeps '27 декабря' (must preserve its 2 votes & ID), removes '25 декабря' & '30 декабря', adds '29 декабря'
+  const putRes = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/date-poll`,
+    headers: authHeader(1001),
+    payload: {
+      options: ['29 декабря', '27 декабря'],
+    },
+  });
+  assert.equal(putRes.statusCode, 200);
+  assert.deepEqual(putRes.json(), { ok: true });
+
+  const afterPut = (
+    await app.inject({
+      method: 'GET',
+      url: `/api/rooms/${roomId}`,
+      headers: authHeader(1001),
+    })
+  ).json() as typeof initialDetail;
+
+  assert.deepEqual(
+    afterPut.datePoll.options.map((o) => o.label),
+    ['29 декабря', '27 декабря']
+  );
+  assert.equal(afterPut.datePoll.options[0].voteCount, 0);
+  assert.equal(afterPut.datePoll.options[1].id, opt2.id);
+  assert.equal(afterPut.datePoll.options[1].voteCount, 2);
+  assert.equal(afterPut.datePoll.totalVoters, 2);
+
+  await app.close();
+});

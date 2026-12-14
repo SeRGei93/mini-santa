@@ -6,10 +6,10 @@ import {
   Crown,
   Gift,
   Heart,
+  Home,
   Link2,
   LogOut,
   MessageCircle,
-  MessagesSquare,
   Plus,
   Settings,
   Share2,
@@ -25,12 +25,13 @@ import { Avatar } from './Avatar';
 import { BynIcon, shouldAppendBynSymbol } from './BynIcon';
 import { GiftRevealCard } from './GiftRevealCard';
 import { AnonymousChat } from './AnonymousChat';
+import { DatePollCard } from './DatePollCard';
 import { RoomChat } from './RoomChat';
 import { NotifyBanner } from './NotifyBanner';
 import { RoomAdminPanel } from './RoomAdminPanel';
 import { haptic, shareInTelegram } from '../telegram';
 
-type RoomTab = 'gift' | 'participants' | 'wishlist' | 'exclusions' | 'chat' | 'room-chat' | 'admin';
+type RoomTab = 'gift' | 'main' | 'wishlist' | 'exclusions' | 'chat' | 'admin';
 
 export function RoomView({
   roomId,
@@ -51,7 +52,7 @@ export function RoomView({
 }) {
   const [data, setData] = useState<RoomDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<RoomTab>('participants');
+  const [tab, setTab] = useState<RoomTab>('main');
   const [chatChannel, setChatChannel] = useState<'as-santa' | 'with-santa'>('as-santa');
 
   // Wishlist form state
@@ -70,19 +71,17 @@ export function RoomView({
   const [drawing, setDrawing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [roomChatCount, setRoomChatCount] = useState(0);
 
   const loadRoom = useCallback(
     async (setDefaultTab = false) => {
       try {
         const res = await api.getRoom(roomId);
         setData(res);
-        setRoomChatCount(res.roomChatCount);
         setWant(res.myWishlist.want);
         setAvoid(res.myWishlist.avoid);
         setLinks(res.myWishlist.links);
         if (setDefaultTab) {
-          setTab(res.room.status === 'drawn' ? 'gift' : 'participants');
+          setTab(res.room.status === 'drawn' ? 'gift' : 'main');
         }
       } catch (err) {
         onToast(err instanceof Error ? err.message : 'Не удалось загрузить комнату');
@@ -251,7 +250,7 @@ export function RoomView({
     );
   }
 
-  const { room, participants, exclusions, recipient } = data;
+  const { room, participants, exclusions, recipient, datePoll } = data;
   const userNameById = new Map(participants.map((p) => [p.user.id, p.user.displayName]));
 
   const tabs: Array<{ id: RoomTab; label: string; icon: ReactNode }> = [];
@@ -260,14 +259,9 @@ export function RoomView({
     tabs.push({ id: 'chat', label: 'Анонимный чат', icon: <MessageCircle className="h-4 w-4" /> });
   }
   tabs.push({
-    id: 'room-chat',
-    label: roomChatCount > 0 ? `Общий чат (${roomChatCount})` : 'Общий чат',
-    icon: <MessagesSquare className="h-4 w-4" />,
-  });
-  tabs.push({
-    id: 'participants',
-    label: `Участники (${participants.length})`,
-    icon: <Users className="h-4 w-4" />,
+    id: 'main',
+    label: 'Главная',
+    icon: <Home className="h-4 w-4" />,
   });
   tabs.push({ id: 'wishlist', label: 'Вишлист', icon: <Heart className="h-4 w-4" /> });
   if (room.isOwner && room.status === 'lobby') {
@@ -396,96 +390,115 @@ export function RoomView({
         />
       )}
 
-      {/* Tab: Room-Wide Group Chat */}
-      {tab === 'room-chat' && (
-        <RoomChat
-          roomId={room.id}
-          ownerId={room.ownerId}
-          isOwner={room.isOwner}
-          onToast={onToast}
-          onCountChange={setRoomChatCount}
-        />
-      )}
+      {/* Tab: Main (1. Date Poll -> 2. Room Chat -> 3. Participants) */}
+      {tab === 'main' && (
+        <div className="space-y-4">
+          {/* 1. Голосование за дату проведения */}
+          <DatePollCard
+            roomId={room.id}
+            isOwner={room.isOwner}
+            exchangeDate={room.exchangeDate}
+            datePoll={datePoll}
+            onRefresh={() => loadRoom(false)}
+            onToast={onToast}
+          />
 
-      {/* Tab: Participants */}
-      {tab === 'participants' && (
-        <div className="space-y-3">
-          <div className="glass-card divide-y divide-white/8 rounded-3xl">
-            {participants.map((p) => (
-              <div key={p.user.id} className="flex items-center gap-3 px-4 py-3">
-                <Avatar user={p.user} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold text-amber-50">
-                      {p.user.displayName}
-                    </span>
-                    {p.isOwner && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+          {/* 2. Общий чат комнаты */}
+          <RoomChat
+            roomId={room.id}
+            ownerId={room.ownerId}
+            isOwner={room.isOwner}
+            onToast={onToast}
+            heightClass="h-[340px]"
+          />
+
+          {/* 3. Список участников */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-amber-200/85 uppercase">
+                <Users className="h-3.5 w-3.5 text-amber-300" />
+                Участники
+              </h2>
+              <span className="text-xs text-amber-100/55">{participants.length}</span>
+            </div>
+
+            <div className="glass-card divide-y divide-white/8 rounded-3xl">
+              {participants.map((p) => (
+                <div key={p.user.id} className="flex items-center gap-3 px-4 py-3">
+                  <Avatar user={p.user} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-amber-50">
+                        {p.user.displayName}
+                      </span>
+                      {p.isOwner && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+                    </div>
+                    <div className="text-xs text-amber-100/55">
+                      {p.hasWishlist ? '✨ Вишлист заполнен' : 'Вишлист пока пуст'}
+                    </div>
                   </div>
-                  <div className="text-xs text-amber-100/55">
-                    {p.hasWishlist ? '✨ Вишлист заполнен' : 'Вишлист пока пуст'}
-                  </div>
+                  {room.isOwner && room.status === 'lobby' && !p.isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveParticipant(p.user.id)}
+                      className="rounded-xl p-2 text-rose-300/70 transition hover:bg-rose-500/15 hover:text-rose-300"
+                      title="Убрать участника"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
-                {room.isOwner && room.status === 'lobby' && !p.isOwner && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveParticipant(p.user.id)}
-                    className="rounded-xl p-2 text-rose-300/70 transition hover:bg-rose-500/15 hover:text-rose-300"
-                    title="Убрать участника"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
 
-          {devMode && room.status === 'lobby' && participants.length < 4 && (
-            <button
-              type="button"
-              onClick={handleSeedDemo}
-              className="glass-card flex w-full items-center justify-center gap-2 rounded-2xl border-dashed border-amber-400/35 px-4 py-3 text-xs font-medium text-amber-200 hover:bg-amber-400/10"
-            >
-              <UserPlus className="h-4 w-4" />
-              [Dev] Добавить демо-участников (Борис, Вера, Глеб)
-            </button>
-          )}
-
-          {room.isOwner && room.status === 'lobby' && (
-            <div className="glass-card-warm rounded-3xl p-4">
-              <div className="text-xs text-amber-100/80">
-                {participants.length < 3
-                  ? `Нужно минимум 3 участника для жеребьёвки (сейчас ${participants.length}).`
-                  : `Всё готово! Участников: ${participants.length}, исключений: ${exclusions.length}.`}
-              </div>
+            {devMode && room.status === 'lobby' && participants.length < 4 && (
               <button
                 type="button"
-                disabled={participants.length < 3 || drawing}
-                onClick={handleRunDraw}
-                className="btn-gold mt-3 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm disabled:opacity-45"
+                onClick={handleSeedDemo}
+                className="glass-card flex w-full items-center justify-center gap-2 rounded-2xl border-dashed border-amber-400/35 px-4 py-3 text-xs font-medium text-amber-200 hover:bg-amber-400/10"
               >
-                <Sparkles className="h-4 w-4" />
-                {drawing ? 'Проводим жеребьёвку...' : 'Провести жеребьёвку'}
+                <UserPlus className="h-4 w-4" />
+                [Dev] Добавить демо-участников (Борис, Вера, Глеб)
               </button>
-            </div>
-          )}
+            )}
 
-          {!room.isOwner && room.status === 'lobby' && (
-            <button
-              type="button"
-              disabled={leaving}
-              onClick={handleLeaveRoom}
-              className="glass-card flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
-            >
-              <LogOut className="h-4 w-4" />
-              {leaving ? 'Выходим...' : 'Покинуть комнату'}
-            </button>
-          )}
+            {room.isOwner && room.status === 'lobby' && (
+              <div className="glass-card-warm rounded-3xl p-4">
+                <div className="text-xs text-amber-100/80">
+                  {participants.length < 3
+                    ? `Нужно минимум 3 участника для жеребьёвки (сейчас ${participants.length}).`
+                    : `Всё готово! Участников: ${participants.length}, исключений: ${exclusions.length}.`}
+                </div>
+                <button
+                  type="button"
+                  disabled={participants.length < 3 || drawing}
+                  onClick={handleRunDraw}
+                  className="btn-gold mt-3 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm disabled:opacity-45"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {drawing ? 'Проводим жеребьёвку...' : 'Провести жеребьёвку'}
+                </button>
+              </div>
+            )}
 
-          {!room.isOwner && room.status === 'drawn' && (
-            <p className="px-2 text-center text-xs text-amber-100/45">
-              После жеребьёвки выйти из комнаты нельзя — обратись к организатору
-            </p>
-          )}
+            {!room.isOwner && room.status === 'lobby' && (
+              <button
+                type="button"
+                disabled={leaving}
+                onClick={handleLeaveRoom}
+                className="glass-card flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+              >
+                <LogOut className="h-4 w-4" />
+                {leaving ? 'Выходим...' : 'Покинуть комнату'}
+              </button>
+            )}
+
+            {!room.isOwner && room.status === 'drawn' && (
+              <p className="px-2 text-center text-xs text-amber-100/45">
+                После жеребьёвки выйти из комнаты нельзя — обратись к организатору
+              </p>
+            )}
+          </div>
         </div>
       )}
 
@@ -683,6 +696,7 @@ export function RoomView({
         <RoomAdminPanel
           room={room}
           participants={participants}
+          datePoll={datePoll}
           onRefresh={loadRoom}
           onDeleted={onBack}
           onToast={onToast}

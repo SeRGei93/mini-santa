@@ -51,6 +51,7 @@ export const api = {
     description?: string;
     budget?: string;
     exchangeDate?: string;
+    pollDates?: string[];
   }) =>
     request<{ id: string; code: string }>('/api/rooms', {
       method: 'POST',
@@ -173,6 +174,18 @@ export const api = {
         method: 'DELETE',
       }
     ),
+
+  updateDatePoll: (roomId: string, options: string[]) =>
+    request<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}/date-poll`, {
+      method: 'PUT',
+      body: JSON.stringify({ options }),
+    }),
+
+  toggleDateVote: (roomId: string, optionId: number) =>
+    request<{ voted: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}/date-poll/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ optionId }),
+    }),
 
   seedDemoParticipants: (roomId: string) =>
     request<{ ok: boolean }>(`/api/dev/rooms/${encodeURIComponent(roomId)}/seed-demo`, {

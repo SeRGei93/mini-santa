@@ -11,6 +11,8 @@ import {
   type ExclusionRow,
   type MessageRow,
   type ParticipantRow,
+  type RoomDateOptionRow,
+  type RoomDateVoteRow,
   type RoomMessageRow,
   type RoomRow,
   type UserRow,
@@ -33,15 +35,43 @@ const createRoomSchema = z.object({
   title: z.string().trim().min(2, 'Название слишком короткое').max(80),
   description: z.string().trim().max(500).optional().default(''),
   budget: z.string().trim().max(60).optional().default(''),
-  exchangeDate: z.string().trim().max(40).optional().default(''),
+  exchangeDate: z.string().trim().max(60).optional().default(''),
+  pollDates: z
+    .array(z.string().trim().max(60, 'Вариант даты слишком длинный (макс. 60 символов)'))
+    .max(6, 'Максимум 6 вариантов даты')
+    .optional()
+    .default([]),
 });
 
 const updateRoomSchema = z.object({
   title: z.string().trim().min(2, 'Название слишком короткое').max(80).optional(),
   description: z.string().trim().max(500).optional(),
   budget: z.string().trim().max(60).optional(),
-  exchangeDate: z.string().trim().max(40).optional(),
+  exchangeDate: z.string().trim().max(60).optional(),
 });
+
+const datePollSchema = z.object({
+  options: z
+    .array(z.string().trim().max(60, 'Вариант даты слишком длинный (макс. 60 символов)'))
+    .max(6, 'Максимум 6 вариантов даты'),
+});
+
+const dateVoteSchema = z.object({
+  optionId: z.number().int().positive(),
+});
+
+function normalizePollOptions(raw: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+    if (result.length >= 6) break;
+  }
+  return result;
+}
 
 const transferOwnerSchema = z.object({
   newOwnerId: z.number().int().positive(),
@@ -191,6 +221,8 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       code = generateRoomCode();
     }
 
+    const normalizedPollDates = normalizePollOptions(parsed.data.pollDates);
+
     const tx = db.transaction(() => {
       db.prepare(
         `
@@ -208,6 +240,13 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       );
 
       db.prepare('INSERT INTO participants (room_id, user_id) VALUES (?, ?)').run(id, user.id);
+
+      const insertOption = db.prepare(
+        'INSERT INTO room_date_options (room_id, label, sort_order) VALUES (?, ?, ?)'
+      );
+      normalizedPollDates.forEach((label, idx) => {
+        insertOption.run(id, label, idx);
+      });
     });
     tx();
 
@@ -343,6 +382,72 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
         .get(room.id) as { c: number }
     ).c;
 
+    const dateOptionRows = db
+      .prepare(
+        'SELECT * FROM room_date_options WHERE room_id = ? ORDER BY sort_order ASC, id ASC'
+      )
+      .all(room.id) as RoomDateOptionRow[];
+
+    const dateVoteRows = db
+      .prepare(
+        `
+        SELECT
+          v.option_id,
+          v.room_id,
+          v.user_id,
+          v.created_at,
+          u.first_name,
+          u.last_name,
+          u.username,
+          u.photo_url,
+          u.updated_at
+        FROM room_date_votes v
+        JOIN users u ON u.id = v.user_id
+        WHERE v.room_id = ?
+        ORDER BY v.created_at ASC, v.user_id ASC
+      `
+      )
+      .all(room.id) as Array<RoomDateVoteRow & Omit<UserRow, 'id' | 'bot_started_at'>>;
+
+    const votesByOption = new Map<number, typeof dateVoteRows>();
+    const distinctVoters = new Set<number>();
+    for (const v of dateVoteRows) {
+      distinctVoters.add(v.user_id);
+      const list = votesByOption.get(v.option_id);
+      if (list) {
+        list.push(v);
+      } else {
+        votesByOption.set(v.option_id, [v]);
+      }
+    }
+
+    const totalParticipants = participants.length;
+    const datePoll = {
+      options: dateOptionRows.map((opt) => {
+        const votes = votesByOption.get(opt.id) ?? [];
+        const voteCount = votes.length;
+        return {
+          id: opt.id,
+          label: opt.label,
+          voteCount,
+          percent: Math.round((voteCount / Math.max(1, totalParticipants)) * 100),
+          votedByMe: votes.some((v) => v.user_id === user.id),
+          voters: votes.map((v) =>
+            formatUser({
+              id: v.user_id,
+              first_name: v.first_name,
+              last_name: v.last_name,
+              username: v.username,
+              photo_url: v.photo_url,
+              updated_at: v.updated_at,
+            })
+          ),
+        };
+      }),
+      totalParticipants,
+      totalVoters: distinctVoters.size,
+    };
+
     return {
       room: {
         id: room.id,
@@ -398,6 +503,7 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       recipient,
       chatStats,
       roomChatCount,
+      datePoll,
     };
   });
 
@@ -596,6 +702,10 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       db.prepare(
         'DELETE FROM exclusions WHERE room_id = ? AND (giver_id = ? OR receiver_id = ?)'
       ).run(room.id, targetId, targetId);
+      db.prepare('DELETE FROM room_date_votes WHERE room_id = ? AND user_id = ?').run(
+        room.id,
+        targetId
+      );
     });
     tx();
 
@@ -1016,6 +1126,111 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
 
     db.prepare('DELETE FROM room_messages WHERE id = ? AND room_id = ?').run(msgId, room.id);
     return { ok: true };
+  });
+
+  app.put('/api/rooms/:id/date-poll', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
+    if (room.owner_id !== user.id) {
+      return reply.code(403).send({ error: 'Только организатор может настраивать голосование за дату' });
+    }
+
+    const parsed = datePollSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Неверные данные' });
+    }
+
+    const normalized = normalizePollOptions(parsed.data.options);
+
+    const tx = db.transaction(() => {
+      const existing = db
+        .prepare('SELECT id, label FROM room_date_options WHERE room_id = ? ORDER BY sort_order ASC, id ASC')
+        .all(room.id) as Array<{ id: number; label: string }>;
+
+      const existingByLabel = new Map<string, number>();
+      for (const row of existing) {
+        if (!existingByLabel.has(row.label)) {
+          existingByLabel.set(row.label, row.id);
+        }
+      }
+
+      const keepIds = new Set<number>();
+      const updateOrder = db.prepare('UPDATE room_date_options SET sort_order = ? WHERE id = ?');
+      const insertOption = db.prepare(
+        'INSERT INTO room_date_options (room_id, label, sort_order) VALUES (?, ?, ?)'
+      );
+
+      normalized.forEach((label, idx) => {
+        const existingId = existingByLabel.get(label);
+        if (existingId !== undefined) {
+          keepIds.add(existingId);
+          updateOrder.run(idx, existingId);
+        } else {
+          insertOption.run(room.id, label, idx);
+        }
+      });
+
+      const deleteOption = db.prepare('DELETE FROM room_date_options WHERE id = ? AND room_id = ?');
+      for (const row of existing) {
+        if (!keepIds.has(row.id)) {
+          deleteOption.run(row.id, room.id);
+        }
+      }
+    });
+    tx();
+
+    return { ok: true };
+  });
+
+  app.post('/api/rooms/:id/date-poll/vote', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
+
+    const isParticipant = db
+      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
+      .get(room.id, user.id);
+    if (!isParticipant) {
+      return reply.code(403).send({ error: 'Вы не состоите в этой комнате' });
+    }
+
+    const parsed = dateVoteSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Некорректный вариант даты' });
+    }
+
+    const option = db
+      .prepare('SELECT id FROM room_date_options WHERE id = ? AND room_id = ?')
+      .get(parsed.data.optionId, room.id) as { id: number } | undefined;
+    if (!option) {
+      return reply.code(404).send({ error: 'Вариант даты не найден' });
+    }
+
+    const existingVote = db
+      .prepare('SELECT 1 FROM room_date_votes WHERE option_id = ? AND user_id = ?')
+      .get(option.id, user.id);
+
+    if (existingVote) {
+      db.prepare('DELETE FROM room_date_votes WHERE option_id = ? AND user_id = ?').run(
+        option.id,
+        user.id
+      );
+      return { voted: false };
+    }
+
+    db.prepare('INSERT INTO room_date_votes (option_id, room_id, user_id) VALUES (?, ?, ?)').run(
+      option.id,
+      room.id,
+      user.id
+    );
+    return { voted: true };
   });
 
   if (config.devAuthBypass) {

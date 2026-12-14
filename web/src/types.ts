@@ -64,6 +64,21 @@ export interface ExclusionItem {
   receiverId: number;
 }
 
+export interface DatePollOption {
+  id: number;
+  label: string;
+  voteCount: number;
+  percent: number;
+  votedByMe: boolean;
+  voters: UserInfo[];
+}
+
+export interface DatePollData {
+  options: DatePollOption[];
+  totalParticipants: number;
+  totalVoters: number;
+}
+
 export interface RoomDetailResponse {
   room: {
     id: string;
@@ -92,6 +107,7 @@ export interface RoomDetailResponse {
     withSantaCount: number;
   };
   roomChatCount: number;
+  datePoll: DatePollData;
 }
 
 export interface ChatMessage {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,
@@ -21,19 +22,22 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { haptic } from '../telegram';
-import type { RoomDetailResponse, RoomParticipant, WishlistLink } from '../types';
+import type { DatePollData, RoomDetailResponse, RoomParticipant, WishlistLink } from '../types';
 import { Avatar } from './Avatar';
 import { BynIcon } from './BynIcon';
+import { DatePollEditor } from './DatePollCard';
 
 export function RoomAdminPanel({
   room,
   participants,
+  datePoll,
   onRefresh,
   onDeleted,
   onToast,
 }: {
   room: RoomDetailResponse['room'];
   participants: RoomParticipant[];
+  datePoll: DatePollData;
   onRefresh: (resetTab?: boolean) => Promise<void>;
   onDeleted: () => void;
   onToast: (msg: string) => void;
@@ -325,7 +329,7 @@ export function RoomAdminPanel({
             <label className="text-xs font-medium text-amber-200/90">Дата обмена</label>
             <input
               type="text"
-              maxLength={40}
+              maxLength={60}
               value={exchangeDate}
               onChange={(e) => setExchangeDate(e.target.value)}
               placeholder="30 декабря"
@@ -355,6 +359,25 @@ export function RoomAdminPanel({
           {savingSettings ? 'Сохраняем...' : 'Сохранить изменения'}
         </button>
       </form>
+
+      {/* 1.5. Голосование за дату */}
+      <div className="glass-card space-y-3 rounded-3xl p-4">
+        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-amber-200 uppercase">
+          <CalendarDays className="h-4 w-4 text-amber-300" />
+          Варианты дат для голосования
+        </div>
+        <p className="text-xs leading-relaxed text-amber-100/70">
+          Укажите от 1 до 6 вариантов даты обмена подарками. Голоса за неизменённые варианты
+          сохранятся.
+        </p>
+        <DatePollEditor
+          roomId={room.id}
+          initialOptions={datePoll.options.map((o) => o.label)}
+          onSaved={() => onRefresh(false)}
+          onToast={onToast}
+          compact
+        />
+      </div>
 
       {/* 2. Код приглашения */}
       <div className="glass-card space-y-3 rounded-3xl p-4">

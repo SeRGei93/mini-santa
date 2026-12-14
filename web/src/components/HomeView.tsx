@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronRight, Gift, KeyRound, Plus, Sparkles, Users, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, Gift, KeyRound, Plus, Sparkles, Users, X } from 'lucide-react';
 import type { RoomSummary, UserInfo } from '../types';
 import { Avatar } from './Avatar';
 import { BynIcon } from './BynIcon';
@@ -32,6 +32,8 @@ export function HomeView({
   const [budget, setBudget] = useState('');
   const [exchangeDate, setExchangeDate] = useState('');
   const [description, setDescription] = useState('');
+  const [showPollDates, setShowPollDates] = useState(false);
+  const [pollDates, setPollDates] = useState<string[]>(['', '', '']);
   const [joinCode, setJoinCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -41,11 +43,13 @@ export function HomeView({
     setSubmitting(true);
     haptic('light');
     try {
+      const cleanedPollDates = pollDates.map((d) => d.trim()).filter(Boolean);
       const created = await api.createRoom({
         title: title.trim(),
         budget: budget.trim(),
         exchangeDate: exchangeDate.trim(),
         description: description.trim(),
+        ...(cleanedPollDates.length > 0 ? { pollDates: cleanedPollDates } : {}),
       });
       haptic('success');
       setModal(null);
@@ -53,6 +57,8 @@ export function HomeView({
       setBudget('');
       setExchangeDate('');
       setDescription('');
+      setShowPollDates(false);
+      setPollDates(['', '', '']);
       await onRefresh();
       onSelectRoom(created.id);
     } catch (err) {
@@ -219,7 +225,7 @@ export function HomeView({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-3xl border border-amber-300/20 bg-[#0b1d26] p-5 shadow-2xl"
+              className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-amber-300/20 bg-[#0b1d26] p-5 shadow-2xl"
             >
               <div className="mb-4 flex items-center justify-between">
                 <h3 className="text-base font-bold text-amber-50">
@@ -274,7 +280,7 @@ export function HomeView({
                       <label className="text-xs font-medium text-amber-200/90">Дата обмена</label>
                       <input
                         type="text"
-                        maxLength={40}
+                        maxLength={60}
                         value={exchangeDate}
                         onChange={(e) => setExchangeDate(e.target.value)}
                         placeholder="30 декабря"
@@ -295,6 +301,54 @@ export function HomeView({
                       placeholder="Где и когда вручаем подарки..."
                       className="mt-1 w-full rounded-xl border border-white/12 bg-white/6 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
                     />
+                  </div>
+
+                  {/* Optional 3-date poll inputs */}
+                  <div className="rounded-2xl border border-white/10 bg-white/4 p-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic('light');
+                        setShowPollDates((prev) => !prev);
+                      }}
+                      className="flex w-full items-center justify-between text-xs font-medium text-amber-200/90"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <CalendarDays className="h-3.5 w-3.5 text-amber-300" />
+                        Варианты дат для голосования (3 поля)
+                      </span>
+                      {showPollDates ? (
+                        <ChevronUp className="h-4 w-4 text-amber-200/70" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-amber-200/70" />
+                      )}
+                    </button>
+
+                    {showPollDates && (
+                      <div className="mt-2.5 space-y-2">
+                        {pollDates.map((val, idx) => (
+                          <input
+                            key={idx}
+                            type="text"
+                            maxLength={60}
+                            value={val}
+                            onChange={(e) =>
+                              setPollDates((prev) =>
+                                prev.map((item, i) => (i === idx ? e.target.value : item))
+                              )
+                            }
+                            placeholder={
+                              idx === 0
+                                ? 'Вариант 1 (напр. 25 декабря)'
+                                : idx === 1
+                                  ? 'Вариант 2 (напр. 27 декабря)'
+                                  : 'Вариант 3 (напр. 30 декабря)'
+                            }
+                            className="w-full rounded-xl border border-white/12 bg-black/25 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <button
