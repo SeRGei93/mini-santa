@@ -46,13 +46,13 @@ export function GiftRevealCard({
           transition={{ duration: 0.35 }}
           className="glass-card-warm relative overflow-hidden rounded-3xl p-6 text-center"
         >
-          <div className="pointer-events-none absolute -top-12 left-1/2 h-36 w-36 -translate-x-1/2 rounded-full bg-amber-400/20 blur-2xl" />
+          <div className="pointer-events-none absolute -top-12 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-[#C95BFF]/30 blur-2xl" />
 
-          <p className="text-xs font-semibold tracking-widest text-amber-300/90 uppercase">
+          <p className="text-xs font-semibold tracking-widest text-[#FFE800] uppercase">
             Жеребьёвка состоялась
           </p>
-          <h2 className="mt-1 text-xl font-bold text-amber-50">Твой жребий уже ждёт!</h2>
-          <p className="mt-1 text-sm text-amber-100/70">
+          <h2 className="mt-1 text-xl font-bold text-[#FAF8FF]">Твой жребий уже ждёт!</h2>
+          <p className="mt-1 text-sm text-[#E4D9F8]/75">
             Нажми на коробку, чтобы узнать, для кого ты станешь Тайным Сантой
           </p>
 
@@ -72,9 +72,12 @@ export function GiftRevealCard({
                 ? { duration: 0.45 }
                 : { duration: 2.8, repeat: Infinity, ease: 'easeInOut' }
             }
-            className="mx-auto my-7 flex h-32 w-32 cursor-pointer items-center justify-center rounded-3xl bg-gradient-to-br from-rose-500 via-red-600 to-amber-500 shadow-[0_16px_45px_-8px_rgba(245,158,11,0.55)] ring-4 ring-amber-300/40"
+            className="mx-auto my-7 flex h-32 w-32 cursor-pointer items-center justify-center rounded-3xl bg-gradient-to-br from-[#C95BFF] via-[#9333EA] to-[#FF2E93] shadow-[0_16px_45px_-6px_rgba(255,232,0,0.45),0_0_32px_-4px_rgba(201,91,255,0.65)] ring-4 ring-[#FFE800]/75"
           >
-            <Gift className="h-16 w-16 text-amber-50 drop-shadow" strokeWidth={1.7} />
+            <Gift
+              className="h-16 w-16 text-[#FFE800] drop-shadow-[0_2px_10px_rgba(10,10,14,0.45)]"
+              strokeWidth={1.8}
+            />
           </motion.button>
 
           <button
@@ -96,8 +99,8 @@ export function GiftRevealCard({
           className="space-y-4"
         >
           <div className="glass-card-warm relative overflow-hidden rounded-3xl p-5">
-            <div className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full bg-amber-300/20 blur-2xl" />
-            <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-amber-300 uppercase">
+            <div className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-[#C95BFF]/25 blur-2xl" />
+            <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#FFE800] uppercase">
               <Sparkles className="h-3.5 w-3.5" />
               Ты даришь подарок
             </div>
@@ -105,11 +108,11 @@ export function GiftRevealCard({
             <div className="mt-4 flex items-center gap-4">
               <Avatar user={recipient.user} size="lg" />
               <div className="min-w-0">
-                <h2 className="truncate text-2xl font-bold text-amber-50">
+                <h2 className="truncate text-2xl font-bold text-[#FAF8FF]">
                   {recipient.user.displayName}
                 </h2>
                 {recipient.user.username && (
-                  <p className="text-sm text-amber-200/75">@{recipient.user.username}</p>
+                  <p className="text-sm text-[#C95BFF]">@{recipient.user.username}</p>
                 )}
               </div>
             </div>
@@ -117,13 +120,13 @@ export function GiftRevealCard({
             {(budget || exchangeDate) && (
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
                 {budget && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-3 py-1 text-amber-100/90">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#FFE800]/30 bg-[#0A0A0E]/55 px-3 py-1 text-[#FFE800]">
                     <span>💰 Бюджет: {budget}</span>
                     {shouldAppendBynSymbol(budget) && <BynIcon />}
                   </span>
                 )}
                 {exchangeDate && (
-                  <span className="rounded-full bg-black/25 px-3 py-1 text-amber-100/90">
+                  <span className="rounded-full border border-[#C95BFF]/30 bg-[#0A0A0E]/55 px-3 py-1 text-[#E5B8FF]">
                     📅 Обмен: {exchangeDate}
                   </span>
                 )}
@@ -141,23 +144,23 @@ export function GiftRevealCard({
           </div>
 
           <div className="glass-card rounded-3xl p-5">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-200">
-              <Heart className="h-4 w-4 text-rose-400" />
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-[#FAF8FF]">
+              <Heart className="h-4 w-4 text-[#FF2E93]" />
               Вишлист подопечного
             </h3>
 
             {!recipient.wishlist.want &&
             !recipient.wishlist.avoid &&
             recipient.wishlist.links.length === 0 ? (
-              <p className="mt-3 text-sm text-amber-100/60">
+              <p className="mt-3 text-sm text-[#E4D9F8]/65">
                 Пока вишлист пуст — можешь анонимно спросить у подопечного в чате, о чём он мечтает!
               </p>
             ) : (
               <div className="mt-3 space-y-4">
                 {recipient.wishlist.want && (
                   <div>
-                    <div className="text-xs font-medium text-emerald-300/90">Что хочется</div>
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-amber-50/90">
+                    <div className="text-xs font-semibold text-[#FFE800]">Что хочется</div>
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-[#FAF8FF]/90">
                       {recipient.wishlist.want}
                     </p>
                   </div>
@@ -165,11 +168,11 @@ export function GiftRevealCard({
 
                 {recipient.wishlist.avoid && (
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-rose-300/90">
-                      <Ban className="h-3.5 w-3.5" />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FF5CA8]">
+                      <Ban className="h-3.5 w-3.5 text-[#FF2E93]" />
                       Чего точно не дарить
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-amber-50/80">
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-[#FAF8FF]/80">
                       {recipient.wishlist.avoid}
                     </p>
                   </div>
@@ -177,7 +180,7 @@ export function GiftRevealCard({
 
                 {recipient.wishlist.links.length > 0 && (
                   <div>
-                    <div className="text-xs font-medium text-amber-300/90">Ссылки на идеи</div>
+                    <div className="text-xs font-semibold text-[#C95BFF]">Ссылки на идеи</div>
                     <div className="mt-2 space-y-2">
                       {recipient.wishlist.links.map((link, idx) => (
                         <a
@@ -185,10 +188,10 @@ export function GiftRevealCard({
                           href={link.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-amber-100 transition hover:bg-white/10"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[#C95BFF]/25 bg-[#0A0A0E]/45 px-3 py-2.5 text-sm text-[#FAF8FF] transition hover:border-[#FFE800]/45 hover:bg-[#C95BFF]/10"
                         >
                           <span className="truncate">{link.title}</span>
-                          <ExternalLink className="h-4 w-4 shrink-0 text-amber-300" />
+                          <ExternalLink className="h-4 w-4 shrink-0 text-[#FFE800]" />
                         </a>
                       ))}
                     </div>

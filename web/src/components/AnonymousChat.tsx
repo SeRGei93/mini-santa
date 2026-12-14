@@ -72,7 +72,7 @@ export function AnonymousChat({
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-white/5 p-1">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#C95BFF]/20 bg-[#140F20]/70 p-1">
         <button
           type="button"
           onClick={() => {
@@ -81,8 +81,8 @@ export function AnonymousChat({
           }}
           className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
             channel === 'as-santa'
-              ? 'bg-amber-400 text-slate-950 shadow'
-              : 'text-amber-100/75 hover:bg-white/5'
+              ? 'bg-[#FFE800] text-[#0A0A0E] shadow-[0_4px_14px_-4px_rgba(255,232,0,0.5)]'
+              : 'text-[#E4D9F8]/75 hover:bg-[#C95BFF]/10 hover:text-[#FAF8FF]'
           }`}
         >
           🎁 Подопечному
@@ -95,8 +95,8 @@ export function AnonymousChat({
           }}
           className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
             channel === 'with-santa'
-              ? 'bg-amber-400 text-slate-950 shadow'
-              : 'text-amber-100/75 hover:bg-white/5'
+              ? 'bg-[#FFE800] text-[#0A0A0E] shadow-[0_4px_14px_-4px_rgba(255,232,0,0.5)]'
+              : 'text-[#E4D9F8]/75 hover:bg-[#C95BFF]/10 hover:text-[#FAF8FF]'
           }`}
         >
           🎅 Моему Санте
@@ -104,11 +104,11 @@ export function AnonymousChat({
       </div>
 
       <div className="glass-card flex h-[430px] flex-col overflow-hidden rounded-3xl">
-        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3 text-xs text-amber-100/75">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+        <div className="flex items-center gap-2 border-b border-[#C95BFF]/15 px-4 py-3 text-xs text-[#E4D9F8]/80">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#C95BFF]" />
           {channel === 'as-santa' ? (
             <span>
-              Ты пишешь <strong className="text-amber-100">{recipientName}</strong> анонимно — тебя
+              Ты пишешь <strong className="text-[#FFE800]">{recipientName}</strong> анонимно — тебя
               видно как «Тайный Санта»
             </span>
           ) : (
@@ -118,9 +118,9 @@ export function AnonymousChat({
 
         <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
           {loading ? (
-            <div className="py-12 text-center text-sm text-amber-100/50">Загружаем переписку...</div>
+            <div className="py-12 text-center text-sm text-[#E4D9F8]/55">Загружаем переписку...</div>
           ) : messages.length === 0 ? (
-            <div className="py-12 text-center text-sm text-amber-100/55">
+            <div className="py-12 text-center text-sm text-[#E4D9F8]/60">
               {channel === 'as-santa'
                 ? 'Спроси про размер, любимый вкус или уточни детали вишлиста — полная анонимность!'
                 : 'Здесь появятся сообщения от твоего Тайного Санты. Ты тоже можешь написать первым!'}
@@ -131,13 +131,13 @@ export function AnonymousChat({
                 <div
                   className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
                     m.isMine
-                      ? 'rounded-br-sm bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950'
-                      : 'rounded-bl-sm border border-white/10 bg-white/10 text-amber-50'
+                      ? 'rounded-br-sm bg-gradient-to-br from-[#FFE800] to-[#F7E018] text-[#0A0A0E]'
+                      : 'rounded-bl-sm border border-[#C95BFF]/30 bg-[#1E1530]/85 text-[#FAF8FF]'
                   }`}
                 >
                   <div
                     className={`mb-0.5 text-[10px] font-semibold uppercase ${
-                      m.isMine ? 'text-slate-900/70' : 'text-amber-300/90'
+                      m.isMine ? 'text-[#0A0A0E]/65' : 'text-[#C95BFF]'
                     }`}
                   >
                     {m.isMine
@@ -158,7 +158,7 @@ export function AnonymousChat({
 
         <form
           onSubmit={handleSend}
-          className="flex items-center gap-2 border-t border-white/10 bg-black/20 p-3"
+          className="flex items-center gap-2 border-t border-[#C95BFF]/15 bg-[#0A0A0E]/45 p-3"
         >
           <input
             type="text"
@@ -166,7 +166,7 @@ export function AnonymousChat({
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Написать анонимное сообщение..."
             maxLength={1500}
-            className="flex-1 rounded-xl border border-white/10 bg-white/8 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/40 focus:border-amber-400/60 focus:outline-none"
+            className="flex-1 rounded-xl border border-[#C95BFF]/25 bg-[#140F20]/80 px-3.5 py-2.5 text-sm text-[#FAF8FF] placeholder-[#E4D9F8]/40 focus:border-[#FFE800]/75 focus:outline-none"
           />
           <button
             type="submit"

@@ -214,7 +214,7 @@ export function RoomView({
 
   if (loading || !data) {
     return (
-      <div className="py-20 text-center text-sm text-amber-100/60">Загружаем комнату...</div>
+      <div className="py-20 text-center text-sm text-[#E4D9F8]/65">Загружаем комнату...</div>
     );
   }
 
@@ -242,14 +242,14 @@ export function RoomView({
         <button
           type="button"
           onClick={onBack}
-          className="glass-card flex h-10 w-10 items-center justify-center rounded-2xl text-amber-100 transition hover:bg-white/10"
+          className="glass-card flex h-10 w-10 items-center justify-center rounded-2xl text-[#FAF8FF] transition hover:bg-[#C95BFF]/15"
           aria-label="Назад"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold text-amber-50">{room.title}</h1>
-          <div className="flex items-center gap-2 text-xs text-amber-200/70">
+          <h1 className="truncate text-lg font-bold text-[#FAF8FF]">{room.title}</h1>
+          <div className="flex items-center gap-2 text-xs text-[#E4D9F8]/70">
             <span>Код: {room.code}</span>
             <span>•</span>
             <span>
@@ -263,17 +263,17 @@ export function RoomView({
       {room.status === 'lobby' && (
         <div className="glass-card rounded-3xl p-4">
           {room.description && (
-            <p className="mb-3 text-sm leading-relaxed text-amber-50/85">{room.description}</p>
+            <p className="mb-3 text-sm leading-relaxed text-[#FAF8FF]/85">{room.description}</p>
           )}
           <div className="flex flex-wrap gap-2 text-xs">
             {room.budget && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-3 py-1 text-amber-200">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#FFE800]/30 bg-[#FFE800]/12 px-3 py-1 text-[#FFE800]">
                 <span>💰 Бюджет: {room.budget}</span>
                 {shouldAppendBynSymbol(room.budget) && <BynIcon />}
               </span>
             )}
             {room.exchangeDate && (
-              <span className="rounded-full bg-emerald-400/15 px-3 py-1 text-emerald-200">
+              <span className="rounded-full border border-[#C95BFF]/30 bg-[#C95BFF]/15 px-3 py-1 text-[#E5B8FF]">
                 📅 Обмен: {room.exchangeDate}
               </span>
             )}
@@ -291,9 +291,9 @@ export function RoomView({
             <button
               type="button"
               onClick={handleCopyInvite}
-              className="glass-card flex items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-amber-100 hover:bg-white/10"
+              className="glass-card flex items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[#FAF8FF] transition hover:bg-[#C95BFF]/15"
             >
-              {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+              {copied ? <Check className="h-4 w-4 text-[#FFE800]" /> : <Copy className="h-4 w-4 text-[#C95BFF]" />}
               {room.code}
             </button>
           </div>
@@ -314,8 +314,8 @@ export function RoomView({
               }}
               className={`flex shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold transition ${
                 active
-                  ? 'bg-amber-400 text-slate-950 shadow'
-                  : 'glass-card text-amber-100/80 hover:bg-white/10'
+                  ? 'bg-[#FFE800] text-[#0A0A0E] shadow-[0_4px_14px_-4px_rgba(255,232,0,0.45)]'
+                  : 'glass-card text-[#E4D9F8]/80 hover:bg-[#C95BFF]/15 hover:text-[#FAF8FF]'
               }`}
             >
               {t.icon}
@@ -356,18 +356,20 @@ export function RoomView({
       {/* Tab: Participants */}
       {tab === 'participants' && (
         <div className="space-y-3">
-          <div className="glass-card divide-y divide-white/8 rounded-3xl">
+          <div className="glass-card divide-y divide-[#C95BFF]/12 rounded-3xl">
             {participants.map((p) => (
               <div key={p.user.id} className="flex items-center gap-3 px-4 py-3">
                 <Avatar user={p.user} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold text-amber-50">
+                    <span className="truncate text-sm font-semibold text-[#FAF8FF]">
                       {p.user.displayName}
                     </span>
-                    {p.isOwner && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+                    {p.isOwner && <Crown className="h-3.5 w-3.5 shrink-0 text-[#FFE800]" />}
                   </div>
-                  <div className="text-xs text-amber-100/55">
+                  <div
+                    className={`text-xs ${p.hasWishlist ? 'text-[#C95BFF]' : 'text-[#E4D9F8]/50'}`}
+                  >
                     {p.hasWishlist ? '✨ Вишлист заполнен' : 'Вишлист пока пуст'}
                   </div>
                 </div>
@@ -375,7 +377,7 @@ export function RoomView({
                   <button
                     type="button"
                     onClick={() => handleRemoveParticipant(p.user.id)}
-                    className="rounded-xl p-2 text-rose-300/70 transition hover:bg-rose-500/15 hover:text-rose-300"
+                    className="rounded-xl p-2 text-[#FF5CA8]/75 transition hover:bg-[#FF2E93]/15 hover:text-[#FF5CA8]"
                     title="Убрать участника"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -389,7 +391,7 @@ export function RoomView({
             <button
               type="button"
               onClick={handleSeedDemo}
-              className="glass-card flex w-full items-center justify-center gap-2 rounded-2xl border-dashed border-amber-400/35 px-4 py-3 text-xs font-medium text-amber-200 hover:bg-amber-400/10"
+              className="glass-card flex w-full items-center justify-center gap-2 rounded-2xl border-dashed border-[#C95BFF]/40 px-4 py-3 text-xs font-medium text-[#E5B8FF] hover:bg-[#C95BFF]/15"
             >
               <UserPlus className="h-4 w-4" />
               [Dev] Добавить демо-участников (Борис, Вера, Глеб)
@@ -398,7 +400,7 @@ export function RoomView({
 
           {room.isOwner && room.status === 'lobby' && (
             <div className="glass-card-warm rounded-3xl p-4">
-              <div className="text-xs text-amber-100/80">
+              <div className="text-xs text-[#FAF8FF]/85">
                 {participants.length < 3
                   ? `Нужно минимум 3 участника для жеребьёвки (сейчас ${participants.length}).`
                   : `Всё готово! Участников: ${participants.length}, исключений: ${exclusions.length}.`}
@@ -421,7 +423,7 @@ export function RoomView({
       {tab === 'wishlist' && (
         <form onSubmit={handleSaveWishlist} className="glass-card space-y-4 rounded-3xl p-5">
           <div>
-            <label className="text-xs font-semibold text-amber-200">
+            <label className="text-xs font-semibold text-[#FFE800]">
               🎁 Что мне хочется получить
             </label>
             <textarea
@@ -430,12 +432,12 @@ export function RoomView({
               rows={4}
               maxLength={1500}
               placeholder="Например: хороший зерновой кофе, книга по истории, тёплый плед, набор специй для глинтвейна..."
-              className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
+              className="mt-1.5 w-full rounded-2xl border border-[#C95BFF]/25 bg-[#0A0A0E]/55 px-3.5 py-2.5 text-sm text-[#FAF8FF] placeholder-[#E4D9F8]/35 focus:border-[#FFE800]/75 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-rose-300">
+            <label className="text-xs font-semibold text-[#FF5CA8]">
               🚫 Чего точно не дарить
             </label>
             <textarea
@@ -444,12 +446,12 @@ export function RoomView({
               rows={2}
               maxLength={800}
               placeholder="Аллергии, нелюбимые запахи, сувениры..."
-              className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
+              className="mt-1.5 w-full rounded-2xl border border-[#C95BFF]/25 bg-[#0A0A0E]/55 px-3.5 py-2.5 text-sm text-[#FAF8FF] placeholder-[#E4D9F8]/35 focus:border-[#FFE800]/75 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#C95BFF]">
               <Link2 className="h-3.5 w-3.5" />
               Ссылки на конкретные подарки (до 10)
             </label>
@@ -459,16 +461,16 @@ export function RoomView({
                 {links.map((item, idx) => (
                   <div
                     key={`${item.url}-${idx}`}
-                    className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                    className="flex items-center gap-2 rounded-xl border border-[#C95BFF]/20 bg-[#0A0A0E]/40 px-3 py-2 text-xs"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-amber-50">{item.title}</div>
-                      <div className="truncate text-amber-100/50">{item.url}</div>
+                      <div className="truncate font-medium text-[#FAF8FF]">{item.title}</div>
+                      <div className="truncate text-[#E4D9F8]/55">{item.url}</div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLinks((prev) => prev.filter((_, i) => i !== idx))}
-                      className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/15"
+                      className="rounded-lg p-1.5 text-[#FF5CA8] hover:bg-[#FF2E93]/15"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -478,13 +480,13 @@ export function RoomView({
             )}
 
             {links.length < 10 && (
-              <div className="mt-2 space-y-2 rounded-2xl border border-white/10 bg-black/20 p-3">
+              <div className="mt-2 space-y-2 rounded-2xl border border-[#C95BFF]/20 bg-[#0A0A0E]/35 p-3">
                 <input
                   type="text"
                   value={newLinkTitle}
                   onChange={(e) => setNewLinkTitle(e.target.value)}
                   placeholder="Название (например, Кружка на 21vek.by)"
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/50 focus:outline-none"
+                  className="w-full rounded-xl border border-[#C95BFF]/25 bg-[#140F20]/80 px-3 py-2 text-xs text-[#FAF8FF] placeholder-[#E4D9F8]/35 focus:border-[#FFE800]/75 focus:outline-none"
                 />
                 <div className="flex gap-2">
                   <input
@@ -492,12 +494,12 @@ export function RoomView({
                     value={newLinkUrl}
                     onChange={(e) => setNewLinkUrl(e.target.value)}
                     placeholder="https://..."
-                    className="flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/50 focus:outline-none"
+                    className="flex-1 rounded-xl border border-[#C95BFF]/25 bg-[#140F20]/80 px-3 py-2 text-xs text-[#FAF8FF] placeholder-[#E4D9F8]/35 focus:border-[#FFE800]/75 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleAddLink}
-                    className="flex items-center gap-1 rounded-xl bg-white/12 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-white/20"
+                    className="flex items-center gap-1 rounded-xl bg-[#C95BFF]/25 px-3 py-2 text-xs font-semibold text-[#FAF8FF] transition hover:bg-[#C95BFF]/35"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Добавить
@@ -521,16 +523,16 @@ export function RoomView({
       {tab === 'exclusions' && room.isOwner && room.status === 'lobby' && (
         <div className="space-y-4">
           <form onSubmit={handleAddExclusion} className="glass-card space-y-3 rounded-3xl p-4">
-            <div className="text-xs leading-relaxed text-amber-100/75">
-              Укажи, кто кому <strong>не должен</strong> дарить подарок (например, пары или
-              супруги).
+            <div className="text-xs leading-relaxed text-[#E4D9F8]/80">
+              Укажи, кто кому <strong className="text-[#FAF8FF]">не должен</strong> дарить подарок
+              (например, пары или супруги).
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={giverId}
                 onChange={(e) => setGiverId(Number(e.target.value))}
-                className="rounded-xl border border-white/15 bg-[#0c1f29] px-3 py-2.5 text-xs text-amber-50 focus:border-amber-400/60 focus:outline-none"
+                className="rounded-xl border border-[#C95BFF]/30 bg-[#140F20] px-3 py-2.5 text-xs text-[#FAF8FF] focus:border-[#FFE800]/75 focus:outline-none"
               >
                 <option value={0}>Кто не дарит...</option>
                 {participants.map((p) => (
@@ -543,7 +545,7 @@ export function RoomView({
               <select
                 value={receiverId}
                 onChange={(e) => setReceiverId(Number(e.target.value))}
-                className="rounded-xl border border-white/15 bg-[#0c1f29] px-3 py-2.5 text-xs text-amber-50 focus:border-amber-400/60 focus:outline-none"
+                className="rounded-xl border border-[#C95BFF]/30 bg-[#140F20] px-3 py-2.5 text-xs text-[#FAF8FF] focus:border-[#FFE800]/75 focus:outline-none"
               >
                 <option value={0}>Кому...</option>
                 {participants.map((p) => (
@@ -554,12 +556,12 @@ export function RoomView({
               </select>
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-amber-100/85">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#FAF8FF]/85">
               <input
                 type="checkbox"
                 checked={mutual}
                 onChange={(e) => setMutual(e.target.checked)}
-                className="h-4 w-4 rounded accent-amber-400"
+                className="h-4 w-4 rounded accent-[#FFE800]"
               />
               Взаимное исключение (в обе стороны)
             </label>
@@ -573,11 +575,11 @@ export function RoomView({
           </form>
 
           <div className="glass-card rounded-3xl p-4">
-            <h3 className="text-xs font-semibold text-amber-200 uppercase">
+            <h3 className="text-xs font-semibold text-[#C95BFF] uppercase">
               Активные исключения ({exclusions.length})
             </h3>
             {exclusions.length === 0 ? (
-              <p className="mt-2 text-xs text-amber-100/55">
+              <p className="mt-2 text-xs text-[#E4D9F8]/60">
                 Пока нет ограничений — каждый может выпасть каждому.
               </p>
             ) : (
@@ -585,17 +587,17 @@ export function RoomView({
                 {exclusions.map((ex) => (
                   <div
                     key={ex.id}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-xl border border-[#C95BFF]/20 bg-[#0A0A0E]/40 px-3 py-2 text-xs"
                   >
-                    <span className="text-amber-50">
+                    <span className="text-[#FAF8FF]">
                       {userNameById.get(ex.giverId) ?? ex.giverId}{' '}
-                      <span className="text-rose-300">✕→</span>{' '}
+                      <span className="text-[#FF2E93]">✕→</span>{' '}
                       {userNameById.get(ex.receiverId) ?? ex.receiverId}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleDeleteExclusion(ex.id)}
-                      className="rounded-lg p-1 text-rose-300 hover:bg-rose-500/15"
+                      className="rounded-lg p-1 text-[#FF5CA8] hover:bg-[#FF2E93]/15"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

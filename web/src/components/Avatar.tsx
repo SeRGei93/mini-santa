@@ -1,11 +1,11 @@
 import type { UserInfo } from '../types';
 
 const PALETTES = [
-  'from-amber-400/80 to-orange-500/80',
-  'from-emerald-400/80 to-teal-600/80',
-  'from-rose-400/80 to-red-600/80',
-  'from-sky-400/80 to-indigo-500/80',
-  'from-yellow-300/80 to-amber-600/80',
+  'from-[#FFE800] to-[#FFD000]',
+  'from-[#C95BFF] to-[#B84DFF]',
+  'from-[#FF5CA8] to-[#FF2E93]',
+  'from-[#F7E018] to-[#C95BFF]',
+  'from-[#E5B8FF] to-[#C95BFF]',
 ];
 
 export function Avatar({
@@ -27,7 +27,7 @@ export function Avatar({
       <img
         src={user.photoUrl}
         alt={user.firstName}
-        className={`${sizeClass} shrink-0 rounded-full object-cover ring-2 ring-amber-300/30`}
+        className={`${sizeClass} shrink-0 rounded-full object-cover ring-2 ring-[#C95BFF]/45`}
       />
     );
   }
@@ -37,7 +37,7 @@ export function Avatar({
 
   return (
     <div
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${palette} font-bold text-slate-950 shadow-inner ring-2 ring-white/15`}
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${palette} font-bold text-[#0A0A0E] shadow-inner ring-2 ring-[#FFE800]/25`}
     >
       {initials}
     </div>
