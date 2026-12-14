@@ -19,6 +19,7 @@ import {
 import { api } from '../api';
 import type { RoomDetailResponse, WishlistLink } from '../types';
 import { Avatar } from './Avatar';
+import { BynIcon, shouldAppendBynSymbol } from './BynIcon';
 import { GiftRevealCard } from './GiftRevealCard';
 import { AnonymousChat } from './AnonymousChat';
 import { haptic, shareInTelegram } from '../telegram';
@@ -266,8 +267,9 @@ export function RoomView({
           )}
           <div className="flex flex-wrap gap-2 text-xs">
             {room.budget && (
-              <span className="rounded-full bg-amber-400/15 px-3 py-1 text-amber-200">
-                💰 Бюджет: {room.budget}
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-3 py-1 text-amber-200">
+                <span>💰 Бюджет: {room.budget}</span>
+                {shouldAppendBynSymbol(room.budget) && <BynIcon />}
               </span>
             )}
             {room.exchangeDate && (
@@ -481,7 +483,7 @@ export function RoomView({
                   type="text"
                   value={newLinkTitle}
                   onChange={(e) => setNewLinkTitle(e.target.value)}
-                  placeholder="Название (например, Кружка на Ozon)"
+                  placeholder="Название (например, Кружка на 21vek.by)"
                   className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/50 focus:outline-none"
                 />
                 <div className="flex gap-2">

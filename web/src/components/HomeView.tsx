@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, Gift, KeyRound, Plus, Sparkles, Users, X } from 'lucide-react';
 import type { RoomSummary, UserInfo } from '../types';
 import { Avatar } from './Avatar';
+import { BynIcon } from './BynIcon';
 import { api } from '../api';
 import { haptic } from '../telegram';
 
@@ -245,14 +246,22 @@ export function HomeView({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="text-xs font-medium text-amber-200/90">Бюджет</label>
-                      <input
-                        type="text"
-                        maxLength={60}
-                        value={budget}
-                        onChange={(e) => setBudget(e.target.value)}
-                        placeholder="до 3000 ₽"
-                        className="mt-1 w-full rounded-xl border border-white/12 bg-white/6 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
-                      />
+                      <div className="relative mt-1">
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={budget}
+                          onChange={(e) => setBudget(e.target.value)}
+                          placeholder="до 100"
+                          className="w-full rounded-xl border border-white/12 bg-white/6 py-2.5 pr-9 pl-3.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-amber-200/65"
+                        >
+                          <BynIcon />
+                        </span>
+                      </div>
                     </div>
                     <div>
                       <label className="text-xs font-medium text-amber-200/90">Дата обмена</label>

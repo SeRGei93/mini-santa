@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ExternalLink, Gift, Heart, Ban, Sparkles, MessageCircle } from 'lucide-react';
 import type { UserInfo, WishlistData } from '../types';
 import { Avatar } from './Avatar';
+import { BynIcon, shouldAppendBynSymbol } from './BynIcon';
 import { haptic } from '../telegram';
 
 export function GiftRevealCard({
@@ -116,8 +117,9 @@ export function GiftRevealCard({
             {(budget || exchangeDate) && (
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
                 {budget && (
-                  <span className="rounded-full bg-black/25 px-3 py-1 text-amber-100/90">
-                    💰 Бюджет: {budget}
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-3 py-1 text-amber-100/90">
+                    <span>💰 Бюджет: {budget}</span>
+                    {shouldAppendBynSymbol(budget) && <BynIcon />}
                   </span>
                 )}
                 {exchangeDate && (
