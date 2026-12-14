@@ -54,6 +54,8 @@ export interface RoomParticipant {
   isOwner: boolean;
   hasWishlist: boolean;
   joinedAt: string;
+  revealed?: boolean;
+  wishlist?: WishlistData;
 }
 
 export interface ExclusionItem {

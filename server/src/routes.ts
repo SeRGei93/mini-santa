@@ -36,10 +36,14 @@ const createRoomSchema = z.object({
 });
 
 const updateRoomSchema = z.object({
-  title: z.string().trim().min(2).max(80).optional(),
+  title: z.string().trim().min(2, 'Название слишком короткое').max(80).optional(),
   description: z.string().trim().max(500).optional(),
   budget: z.string().trim().max(60).optional(),
   exchangeDate: z.string().trim().max(40).optional(),
+});
+
+const transferOwnerSchema = z.object({
+  newOwnerId: z.number().int().positive(),
 });
 
 const joinRoomSchema = z.object({
@@ -83,13 +87,16 @@ function generateRoomCode(): string {
   return out;
 }
 
-function requireAuth(request: FastifyRequest, reply: FastifyReply): AuthUser | null {
+function requireAuth(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  db = getDb()
+): AuthUser | null {
   const user = extractAuthUser(request);
   if (!user) {
     void reply.code(401).send({ error: 'Требуется авторизация через Telegram' });
     return null;
   }
-  const db = getDb();
   upsertUser(db, user);
   request.authUser = user;
   return user;
@@ -106,13 +113,13 @@ function formatUser(row: Omit<UserRow, 'bot_started_at'>) {
   };
 }
 
-export async function registerRoutes(app: FastifyInstance): Promise<void> {
-  const db = getDb();
+export async function registerRoutes(app: FastifyInstance, db = getDb()): Promise<void> {
+  const auth = (request: FastifyRequest, reply: FastifyReply) => requireAuth(request, reply, db);
 
   app.get('/api/health', async () => ({ ok: true }));
 
   app.get('/api/me', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
     return {
@@ -132,7 +139,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/rooms', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const rows = db
@@ -169,7 +176,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/rooms', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const parsed = createRoomSchema.safeParse(request.body);
@@ -207,7 +214,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/rooms/join', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const parsed = joinRoomSchema.safeParse(request.body);
@@ -241,7 +248,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/rooms/:id', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id } = request.params as { id: string };
@@ -365,6 +372,16 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
           p.wishlist_avoid.trim().length > 0 ||
           parseWishlistLinks(p.wishlist_links).length > 0,
         joinedAt: p.joined_at,
+        ...(isOwner
+          ? {
+              revealed: Boolean(p.revealed_at),
+              wishlist: {
+                want: p.wishlist_want,
+                avoid: p.wishlist_avoid,
+                links: parseWishlistLinks(p.wishlist_links),
+              },
+            }
+          : {}),
       })),
       exclusions: exclusions.map((e) => ({
         id: e.id,
@@ -377,7 +394,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.patch('/api/rooms/:id', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id } = request.params as { id: string };
@@ -389,32 +406,167 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
     const parsed = updateRoomSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: 'Неверные данные' });
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Неверные данные' });
     }
+
+    const nextTitle = parsed.data.title !== undefined ? parsed.data.title : room.title;
+    const nextDescription =
+      parsed.data.description !== undefined ? parsed.data.description || null : room.description;
+    const nextBudget =
+      parsed.data.budget !== undefined ? parsed.data.budget || null : room.budget;
+    const nextExchangeDate =
+      parsed.data.exchangeDate !== undefined ? parsed.data.exchangeDate || null : room.exchange_date;
 
     db.prepare(
       `
       UPDATE rooms
-      SET
-        title = COALESCE(?, title),
-        description = COALESCE(?, description),
-        budget = COALESCE(?, budget),
-        exchange_date = COALESCE(?, exchange_date)
+      SET title = ?, description = ?, budget = ?, exchange_date = ?
       WHERE id = ?
     `
+    ).run(nextTitle, nextDescription, nextBudget, nextExchangeDate, room.id);
+
+    return { ok: true };
+  });
+
+  app.delete('/api/rooms/:id', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
+    if (room.owner_id !== user.id) {
+      return reply.code(403).send({ error: 'Только организатор может удалить комнату' });
+    }
+
+    db.prepare('DELETE FROM rooms WHERE id = ?').run(room.id);
+    return { ok: true };
+  });
+
+  app.post('/api/rooms/:id/regenerate-code', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
+    if (room.owner_id !== user.id) {
+      return reply.code(403).send({ error: 'Только организатор может обновить код приглашения' });
+    }
+
+    let code = generateRoomCode();
+    while (code === room.code || db.prepare('SELECT 1 FROM rooms WHERE code = ?').get(code)) {
+      code = generateRoomCode();
+    }
+
+    db.prepare('UPDATE rooms SET code = ? WHERE id = ?').run(code, room.id);
+    return { code, inviteUrl: buildRoomMiniAppUrl(code) };
+  });
+
+  app.post('/api/rooms/:id/transfer-owner', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
+    if (room.owner_id !== user.id) {
+      return reply.code(403).send({ error: 'Только организатор может передать права' });
+    }
+
+    const parsed = transferOwnerSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Укажите корректного участника' });
+    }
+
+    const { newOwnerId } = parsed.data;
+    if (newOwnerId === room.owner_id) {
+      return reply.code(400).send({ error: 'Этот участник уже является организатором' });
+    }
+
+    const target = db
+      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
+      .get(room.id, newOwnerId);
+    if (!target) {
+      return reply.code(404).send({ error: 'Участник не найден в этой комнате' });
+    }
+
+    db.prepare('UPDATE rooms SET owner_id = ? WHERE id = ?').run(newOwnerId, room.id);
+    return { ok: true };
+  });
+
+  app.put('/api/rooms/:id/participants/:userId/wishlist', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id, userId } = request.params as { id: string; userId: string };
+    const targetId = Number(userId);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return reply.code(400).send({ error: 'Некорректный ID участника' });
+    }
+
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
+    if (room.owner_id !== user.id) {
+      return reply.code(403).send({ error: 'Только организатор может редактировать чужой вишлист' });
+    }
+
+    const target = db
+      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
+      .get(room.id, targetId);
+    if (!target) {
+      return reply.code(404).send({ error: 'Участник не найден в этой комнате' });
+    }
+
+    const parsed = wishlistSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Неверные данные' });
+    }
+
+    db.prepare(
+      `
+      UPDATE participants
+      SET wishlist_want = ?, wishlist_avoid = ?, wishlist_links = ?
+      WHERE room_id = ? AND user_id = ?
+    `
     ).run(
-      parsed.data.title ?? null,
-      parsed.data.description ?? null,
-      parsed.data.budget ?? null,
-      parsed.data.exchangeDate ?? null,
-      room.id
+      parsed.data.want,
+      parsed.data.avoid,
+      JSON.stringify(parsed.data.links),
+      room.id,
+      targetId
     );
 
     return { ok: true };
   });
 
+  app.post('/api/rooms/:id/reset-draw', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
+    if (room.owner_id !== user.id) {
+      return reply.code(403).send({ error: 'Только организатор может сбросить жеребьёвку' });
+    }
+    if (room.status !== 'drawn') {
+      return reply.code(409).send({ error: 'Жеребьёвка ещё не проводилась' });
+    }
+
+    const tx = db.transaction(() => {
+      db.prepare('DELETE FROM assignments WHERE room_id = ?').run(room.id);
+      db.prepare('DELETE FROM messages WHERE room_id = ?').run(room.id);
+      db.prepare('UPDATE participants SET revealed_at = NULL WHERE room_id = ?').run(room.id);
+      db.prepare("UPDATE rooms SET status = 'lobby', drawn_at = NULL WHERE id = ?").run(room.id);
+    });
+    tx();
+
+    return { ok: true };
+  });
+
   app.delete('/api/rooms/:id/participants/:userId', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id, userId } = request.params as { id: string; userId: string };
@@ -443,7 +595,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.put('/api/rooms/:id/wishlist', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id } = request.params as { id: string };
@@ -475,7 +627,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/rooms/:id/exclusions', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id } = request.params as { id: string };
@@ -512,7 +664,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.delete('/api/rooms/:id/exclusions/:exclusionId', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id, exclusionId } = request.params as { id: string; exclusionId: string };
@@ -533,7 +685,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/rooms/:id/draw', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id } = request.params as { id: string };
@@ -592,7 +744,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/rooms/:id/reveal', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id } = request.params as { id: string };
@@ -604,7 +756,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/rooms/:id/chat/:channel', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id, channel } = request.params as { id: string; channel: string };
@@ -657,7 +809,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/rooms/:id/chat/:channel', async (request, reply) => {
-    const user = requireAuth(request, reply);
+    const user = auth(request, reply);
     if (!user) return;
 
     const { id, channel } = request.params as { id: string; channel: string };
@@ -713,7 +865,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   if (config.devAuthBypass) {
     app.post('/api/dev/rooms/:id/seed-demo', async (request, reply) => {
-      const user = requireAuth(request, reply);
+      const user = auth(request, reply);
       if (!user) return;
       const { id } = request.params as { id: string };
       const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;

@@ -1,0 +1,297 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Fastify from 'fastify';
+import { getDb } from './db.js';
+import { registerRoutes } from './routes.js';
+
+async function createTestApp() {
+  const db = getDb(':memory:');
+  const app = Fastify({ logger: false });
+  await registerRoutes(app, db);
+  return { app, db };
+}
+
+function authHeader(userId: number) {
+  return { 'x-dev-user-id': String(userId) };
+}
+
+test('admin endpoints: settings update (including clearing optional fields to NULL), regenerate code, wishlist edit, reset draw, transfer owner, delete room', async () => {
+  const { app, db } = await createTestApp();
+
+  // 1. User 1001 creates room
+  const createRes = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: authHeader(1001),
+    payload: {
+      title: 'Новый год 2027',
+      description: 'Собираемся в пятницу',
+      budget: 'до 100',
+      exchangeDate: '30 декабря',
+    },
+  });
+  assert.equal(createRes.statusCode, 201);
+  const { id: roomId, code: initialCode } = createRes.json() as { id: string; code: string };
+
+  // Users 1002 and 1003 join
+  for (const uid of [1002, 1003]) {
+    const joinRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms/join',
+      headers: authHeader(uid),
+      payload: { code: initialCode },
+    });
+    assert.equal(joinRes.statusCode, 200);
+  }
+
+  // 2. Non-owner cannot PATCH, regenerate-code, edit other wishlist, transfer-owner, reset-draw, or DELETE
+  const nonOwnerPatch = await app.inject({
+    method: 'PATCH',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1002),
+    payload: { title: 'Взлом' },
+  });
+  assert.equal(nonOwnerPatch.statusCode, 403);
+
+  const nonOwnerRegen = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/regenerate-code`,
+    headers: authHeader(1002),
+  });
+  assert.equal(nonOwnerRegen.statusCode, 403);
+
+  const nonOwnerWish = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/participants/1003/wishlist`,
+    headers: authHeader(1002),
+    payload: { want: 'hack', avoid: '', links: [] },
+  });
+  assert.equal(nonOwnerWish.statusCode, 403);
+
+  const nonOwnerTransfer = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/transfer-owner`,
+    headers: authHeader(1002),
+    payload: { newOwnerId: 1002 },
+  });
+  assert.equal(nonOwnerTransfer.statusCode, 403);
+
+  const nonOwnerDelete = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1002),
+  });
+  assert.equal(nonOwnerDelete.statusCode, 403);
+
+  // 3. Owner PATCH updates title and clears optional fields to NULL
+  const patchRes = await app.inject({
+    method: 'PATCH',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1001),
+    payload: {
+      title: 'Тайный Санта Офис',
+      description: '',
+      budget: '',
+      exchangeDate: '31 декабря',
+    },
+  });
+  assert.equal(patchRes.statusCode, 200);
+
+  const roomRow = db
+    .prepare('SELECT title, description, budget, exchange_date FROM rooms WHERE id = ?')
+    .get(roomId) as {
+    title: string;
+    description: string | null;
+    budget: string | null;
+    exchange_date: string | null;
+  };
+  assert.equal(roomRow.title, 'Тайный Санта Офис');
+  assert.equal(roomRow.description, null);
+  assert.equal(roomRow.budget, null);
+  assert.equal(roomRow.exchange_date, '31 декабря');
+
+  // 4. Regenerate invite code
+  const regenRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/regenerate-code`,
+    headers: authHeader(1001),
+  });
+  assert.equal(regenRes.statusCode, 200);
+  const { code: newCode, inviteUrl } = regenRes.json() as { code: string; inviteUrl: string };
+  assert.equal(newCode.length, 6);
+  assert.notEqual(newCode, initialCode);
+  assert.ok(inviteUrl.includes(newCode));
+
+  // Old code no longer works
+  const oldCodeJoin = await app.inject({
+    method: 'POST',
+    url: '/api/rooms/join',
+    headers: authHeader(1004),
+    payload: { code: initialCode },
+  });
+  assert.equal(oldCodeJoin.statusCode, 404);
+
+  // 5. Owner edits participant 1002's wishlist
+  const editWishRes = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/participants/1002/wishlist`,
+    headers: authHeader(1001),
+    payload: {
+      want: 'Тёплый шарф',
+      avoid: 'Сладкое',
+      links: [{ title: 'Шарф', url: 'https://example.com/scarf' }],
+    },
+  });
+  assert.equal(editWishRes.statusCode, 200);
+
+  // Owner sees participants' wishlists and revealed status; non-owner does not
+  const ownerRoomRes = await app.inject({
+    method: 'GET',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1001),
+  });
+  assert.equal(ownerRoomRes.statusCode, 200);
+  const ownerRoom = ownerRoomRes.json();
+  const p1002AsOwner = ownerRoom.participants.find(
+    (p: { user: { id: number } }) => p.user.id === 1002
+  );
+  assert.equal(p1002AsOwner.wishlist.want, 'Тёплый шарф');
+  assert.equal(p1002AsOwner.wishlist.avoid, 'Сладкое');
+  assert.equal(p1002AsOwner.wishlist.links.length, 1);
+  assert.equal(p1002AsOwner.revealed, false);
+
+  const memberRoomRes = await app.inject({
+    method: 'GET',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1003),
+  });
+  const memberRoom = memberRoomRes.json();
+  const p1002AsMember = memberRoom.participants.find(
+    (p: { user: { id: number } }) => p.user.id === 1002
+  );
+  assert.equal(p1002AsMember.wishlist, undefined);
+  assert.equal(p1002AsMember.revealed, undefined);
+
+  // 6. Run draw, reveal, send chat message, then reset draw
+  const drawRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/draw`,
+    headers: authHeader(1001),
+  });
+  assert.equal(drawRes.statusCode, 200);
+
+  // PATCH still works in drawn state
+  const patchDrawnRes = await app.inject({
+    method: 'PATCH',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1001),
+    payload: { budget: '150' },
+  });
+  assert.equal(patchDrawnRes.statusCode, 200);
+
+  await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/reveal`,
+    headers: authHeader(1002),
+  });
+  await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/chat/as-santa`,
+    headers: authHeader(1001),
+    payload: { body: 'Привет от Санты!' },
+  });
+
+  // Owner sees revealed = true for 1002
+  const drawnOwnerRoom = (
+    await app.inject({
+      method: 'GET',
+      url: `/api/rooms/${roomId}`,
+      headers: authHeader(1001),
+    })
+  ).json();
+  assert.equal(
+    drawnOwnerRoom.participants.find((p: { user: { id: number } }) => p.user.id === 1002).revealed,
+    true
+  );
+
+  // Reset draw
+  const resetRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/reset-draw`,
+    headers: authHeader(1001),
+  });
+  assert.equal(resetRes.statusCode, 200);
+
+  const afterResetRoom = db.prepare('SELECT status, drawn_at FROM rooms WHERE id = ?').get(roomId) as {
+    status: string;
+    drawn_at: string | null;
+  };
+  assert.equal(afterResetRoom.status, 'lobby');
+  assert.equal(afterResetRoom.drawn_at, null);
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) as c FROM assignments WHERE room_id = ?').get(roomId) as { c: number })
+      .c,
+    0
+  );
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) as c FROM messages WHERE room_id = ?').get(roomId) as { c: number }).c,
+    0
+  );
+  assert.equal(
+    (
+      db
+        .prepare('SELECT COUNT(*) as c FROM participants WHERE room_id = ? AND revealed_at IS NOT NULL')
+        .get(roomId) as { c: number }
+    ).c,
+    0
+  );
+
+  // Reset draw when already in lobby returns 409
+  const resetAgain = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/reset-draw`,
+    headers: authHeader(1001),
+  });
+  assert.equal(resetAgain.statusCode, 409);
+
+  // 7. Transfer ownership to 1002
+  const badTransfer = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/transfer-owner`,
+    headers: authHeader(1001),
+    payload: { newOwnerId: 9999 },
+  });
+  assert.equal(badTransfer.statusCode, 404);
+
+  const transferRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/transfer-owner`,
+    headers: authHeader(1001),
+    payload: { newOwnerId: 1002 },
+  });
+  assert.equal(transferRes.statusCode, 200);
+
+  // Old owner 1001 can no longer delete; new owner 1002 can delete
+  const oldOwnerDelete = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1001),
+  });
+  assert.equal(oldOwnerDelete.statusCode, 403);
+
+  const newOwnerDelete = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1002),
+  });
+  assert.equal(newOwnerDelete.statusCode, 200);
+
+  assert.equal(db.prepare('SELECT 1 FROM rooms WHERE id = ?').get(roomId), undefined);
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) as c FROM participants WHERE room_id = ?').get(roomId) as { c: number })
+      .c,
+    0
+  );
+
+  await app.close();
+});

@@ -9,6 +9,7 @@ import {
   Link2,
   MessageCircle,
   Plus,
+  Settings,
   Share2,
   ShieldBan,
   Sparkles,
@@ -23,9 +24,10 @@ import { BynIcon, shouldAppendBynSymbol } from './BynIcon';
 import { GiftRevealCard } from './GiftRevealCard';
 import { AnonymousChat } from './AnonymousChat';
 import { NotifyBanner } from './NotifyBanner';
+import { RoomAdminPanel } from './RoomAdminPanel';
 import { haptic, shareInTelegram } from '../telegram';
 
-type RoomTab = 'gift' | 'participants' | 'wishlist' | 'exclusions' | 'chat';
+type RoomTab = 'gift' | 'participants' | 'wishlist' | 'exclusions' | 'chat' | 'admin';
 
 export function RoomView({
   roomId,
@@ -239,6 +241,9 @@ export function RoomView({
   tabs.push({ id: 'wishlist', label: 'Вишлист', icon: <Heart className="h-4 w-4" /> });
   if (room.isOwner && room.status === 'lobby') {
     tabs.push({ id: 'exclusions', label: 'Исключения', icon: <ShieldBan className="h-4 w-4" /> });
+  }
+  if (room.isOwner) {
+    tabs.push({ id: 'admin', label: 'Админка', icon: <Settings className="h-4 w-4" /> });
   }
 
   return (
@@ -612,6 +617,16 @@ export function RoomView({
             )}
           </div>
         </div>
+      )}
+      {/* Tab: Admin (Owner only, lobby & drawn) */}
+      {tab === 'admin' && room.isOwner && (
+        <RoomAdminPanel
+          room={room}
+          participants={participants}
+          onRefresh={loadRoom}
+          onDeleted={onBack}
+          onToast={onToast}
+        />
       )}
     </div>
   );

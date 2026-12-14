@@ -64,6 +64,53 @@ export const api = {
 
   getRoom: (id: string) => request<RoomDetailResponse>(`/api/rooms/${encodeURIComponent(id)}`),
 
+  updateRoom: (
+    roomId: string,
+    payload: {
+      title?: string;
+      description?: string;
+      budget?: string;
+      exchangeDate?: string;
+    }
+  ) =>
+    request<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteRoom: (roomId: string) =>
+    request<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'DELETE',
+    }),
+
+  regenerateCode: (roomId: string) =>
+    request<{ code: string; inviteUrl: string }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/regenerate-code`,
+      {
+        method: 'POST',
+      }
+    ),
+
+  transferOwner: (roomId: string, newOwnerId: number) =>
+    request<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}/transfer-owner`, {
+      method: 'POST',
+      body: JSON.stringify({ newOwnerId }),
+    }),
+
+  updateParticipantWishlist: (roomId: string, userId: number, wishlist: WishlistData) =>
+    request<{ ok: boolean }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/participants/${userId}/wishlist`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(wishlist),
+      }
+    ),
+
+  resetDraw: (roomId: string) =>
+    request<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}/reset-draw`, {
+      method: 'POST',
+    }),
+
   removeParticipant: (roomId: string, userId: number) =>
     request<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}/participants/${userId}`, {
       method: 'DELETE',
