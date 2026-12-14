@@ -1,5 +1,5 @@
 import { Bell } from 'lucide-react';
-import { haptic, openTelegramUrl } from '../telegram';
+import { haptic, openTelegramBotStart } from '../telegram';
 
 export function NotifyBanner({
   botUsername,
@@ -13,11 +13,10 @@ export function NotifyBanner({
   if (!botUsername || botStarted) return null;
 
   const startParam = roomCode ? `room_${roomCode}` : 'notify';
-  const url = `https://t.me/${botUsername}?start=${encodeURIComponent(startParam)}`;
 
   const handleEnable = () => {
     haptic('light');
-    openTelegramUrl(url);
+    openTelegramBotStart(botUsername, startParam);
   };
 
   return (
@@ -30,7 +29,7 @@ export function NotifyBanner({
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold text-[#FAF8FF]">Уведомления в Telegram</div>
           <p className="mt-0.5 text-[11px] leading-snug text-[#E4D9F8]/75">
-            Пришлём пуш о жеребьёвке и новых сообщениях в анонимном чате
+            Нажми Start в боте, чтобы получать пуши о жеребьёвке и анонимных сообщениях
           </p>
         </div>
       </div>

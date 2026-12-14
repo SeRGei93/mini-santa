@@ -185,7 +185,7 @@ export function upsertUser(
   return db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
 }
 
-export function markUserBotStarted(
+export function markBotStarted(
   db: Database.Database,
   user: {
     id: number;

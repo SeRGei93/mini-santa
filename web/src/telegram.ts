@@ -82,7 +82,8 @@ export function shareInTelegram(url: string, text: string): boolean {
   return false;
 }
 
-export function openTelegramUrl(url: string): void {
+export function openTelegramBotStart(botUsername: string, startParam: string): void {
+  const url = `https://t.me/${botUsername}?start=${encodeURIComponent(startParam)}`;
   const tg = getTg();
   if (tg?.openTelegramLink) {
     tg.openTelegramLink(url);

@@ -1,6 +1,6 @@
 import { Bot, InlineKeyboard } from 'grammy';
 import { config } from './config.js';
-import { getDb, markUserBotStarted, type RoomRow } from './db.js';
+import { getDb, markBotStarted, type RoomRow } from './db.js';
 
 let bot: Bot | null = null;
 let resolvedBotUsername = config.botUsername;
@@ -28,7 +28,7 @@ export async function startBot(): Promise<void> {
 
   bot.command('start', async (ctx) => {
     if (ctx.from) {
-      markUserBotStarted(getDb(), {
+      markBotStarted(getDb(), {
         id: ctx.from.id,
         first_name: ctx.from.first_name,
         last_name: ctx.from.last_name ?? null,
@@ -40,7 +40,7 @@ export async function startBot(): Promise<void> {
     if (payload === 'notify') {
       const keyboard = new InlineKeyboard().webApp('🎅 Вернуться в Тайного Санту', config.miniAppUrl);
       await ctx.reply(
-        '🔔 Уведомления включены! Я напишу, когда пройдёт жеребьёвка или придёт анонимное сообщение.',
+        '🔔 Уведомления включены! Я напишу, как только пройдёт жеребьёвка или твой Тайный Санта пришлёт сообщение.',
         { reply_markup: keyboard }
       );
       return;
