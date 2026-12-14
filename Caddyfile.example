@@ -1,0 +1,3 @@
+santa.example.com {
+    reverse_proxy mini-santa:3000
+}

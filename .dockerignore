@@ -1,0 +1,17 @@
+node_modules
+server/node_modules
+web/node_modules
+server/dist
+web/dist
+data
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local
+.git
+.github
+.DS_Store
+README.md
+Caddyfile.example
+docker-compose*.yml

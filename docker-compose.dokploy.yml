@@ -1,0 +1,52 @@
+# Production stack for Dokploy (GHCR-pull, zero build on the server).
+# GitHub Actions builds ghcr.io/sergei93/mini-santa for linux/amd64 and pushes it to GHCR.
+# Dokploy pulls the prebuilt image and Traefik serves the HTTPS domain on port 3000.
+#
+# Dokploy setup:
+# 1. Settings -> Registry: ghcr.io (read:packages PAT) if the package is private.
+# 2. Create -> Compose -> GitHub (SeRGei93/mini-santa, branch main)
+#    Compose Path: docker-compose.dokploy.yml
+# 3. Environment tab: set BOT_TOKEN, BOT_USERNAME, MINI_APP_URL (and optional IMAGE_TAG=latest).
+# 4. Domains tab: add your domain -> Service: app, Path: /, Container Port: 3000, HTTPS: Let's Encrypt.
+name: mini-santa
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-app-hardening: &app-hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  app:
+    image: ghcr.io/sergei93/mini-santa:${IMAGE_TAG:-latest}
+    # Dokploy deploys with `compose up`, not `pull` — force pull so moving :latest updates.
+    pull_policy: always
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_PATH: /app/data/santa.db
+      DEV_AUTH_BYPASS: "false"
+      BOT_TOKEN: ${BOT_TOKEN:?set BOT_TOKEN in Dokploy env}
+      BOT_USERNAME: ${BOT_USERNAME:-}
+      MINI_APP_SHORT_NAME: ${MINI_APP_SHORT_NAME:-app}
+      MINI_APP_URL: ${MINI_APP_URL:?set MINI_APP_URL (https://your-domain) in Dokploy env}
+    volumes:
+      - santa_data:/app/data
+    networks:
+      - dokploy-network
+    restart: unless-stopped
+    <<: *app-hardening
+    logging: *logging
+
+networks:
+  dokploy-network:
+    external: true
+
+volumes:
+  santa_data:

@@ -1,0 +1,18 @@
+services:
+  mini-santa:
+    build: .
+    container_name: mini-santa
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - DATABASE_PATH=/app/data/santa.db
+      - DEV_AUTH_BYPASS=false
+    volumes:
+      - santa_data:/app/data
+
+volumes:
+  santa_data:

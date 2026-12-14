@@ -1,0 +1,16 @@
+{
+  "name": "mini-santa",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev:server": "npm --workspace=server run dev",
+    "dev:web": "npm --workspace=web run dev",
+    "build": "npm --workspace=web run build && npm --workspace=server run build",
+    "start": "npm --workspace=server run start",
+    "test": "npm --workspace=server run test"
+  }
+}

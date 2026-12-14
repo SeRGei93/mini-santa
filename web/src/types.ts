@@ -1,0 +1,99 @@
+export interface UserInfo {
+  id: number;
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+  photoUrl: string | null;
+  displayName: string;
+}
+
+export interface DevUserOption {
+  id: number;
+  displayName: string;
+  username: string | null;
+}
+
+export interface MeResponse {
+  user: UserInfo;
+  devMode: boolean;
+  devUsers: DevUserOption[];
+  botUsername: string;
+  miniAppShortName: string;
+}
+
+export interface RoomSummary {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  budget: string;
+  exchangeDate: string;
+  ownerId: number;
+  isOwner: boolean;
+  status: 'lobby' | 'drawn';
+  participantCount: number;
+  revealed: boolean;
+  createdAt: string;
+  drawnAt: string | null;
+}
+
+export interface WishlistLink {
+  title: string;
+  url: string;
+}
+
+export interface WishlistData {
+  want: string;
+  avoid: string;
+  links: WishlistLink[];
+}
+
+export interface RoomParticipant {
+  user: UserInfo;
+  isOwner: boolean;
+  hasWishlist: boolean;
+  joinedAt: string;
+}
+
+export interface ExclusionItem {
+  id: number;
+  giverId: number;
+  receiverId: number;
+}
+
+export interface RoomDetailResponse {
+  room: {
+    id: string;
+    code: string;
+    title: string;
+    description: string;
+    budget: string;
+    exchangeDate: string;
+    ownerId: number;
+    isOwner: boolean;
+    status: 'lobby' | 'drawn';
+    createdAt: string;
+    drawnAt: string | null;
+    inviteUrl: string;
+  };
+  myWishlist: WishlistData;
+  revealed: boolean;
+  participants: RoomParticipant[];
+  exclusions: ExclusionItem[];
+  recipient: {
+    user: UserInfo;
+    wishlist: WishlistData;
+  } | null;
+  chatStats: {
+    asSantaCount: number;
+    withSantaCount: number;
+  };
+}
+
+export interface ChatMessage {
+  id: number;
+  senderRole: 'santa' | 'recipient';
+  isMine: boolean;
+  body: string;
+  createdAt: string;
+}

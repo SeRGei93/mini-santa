@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    min-height: 100%;
+    background:
+      radial-gradient(120% 70% at 50% -10%, rgba(245, 196, 81, 0.14), transparent 55%),
+      radial-gradient(90% 60% at 85% 20%, rgba(20, 120, 95, 0.22), transparent 60%),
+      linear-gradient(180deg, #071520 0%, #0b1f26 52%, #0e2420 100%);
+    background-attachment: fixed;
+    color: #f8f3e6;
+    font-family:
+      -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, Helvetica, Arial,
+      sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.glass-card {
+  background: rgba(255, 250, 240, 0.055);
+  border: 1px solid rgba(245, 215, 150, 0.13);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.glass-card-warm {
+  background: linear-gradient(135deg, rgba(245, 196, 81, 0.13), rgba(232, 106, 88, 0.08));
+  border: 1px solid rgba(245, 196, 81, 0.28);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #f6c959 0%, #e69f38 100%);
+  color: #1c1406;
+  font-weight: 600;
+  box-shadow: 0 8px 24px -6px rgba(245, 196, 81, 0.45);
+}
+
+.btn-gold:active {
+  transform: scale(0.98);
+}
+
+.safe-bottom {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
