@@ -91,6 +91,7 @@ export interface RoomDetailResponse {
     asSantaCount: number;
     withSantaCount: number;
   };
+  roomChatCount: number;
 }
 
 export interface ChatMessage {
@@ -99,4 +100,12 @@ export interface ChatMessage {
   isMine: boolean;
   body: string;
   createdAt: string;
+}
+
+export interface RoomChatMessage {
+  id: number;
+  body: string;
+  createdAt: string;
+  isMine: boolean;
+  user: UserInfo;
 }

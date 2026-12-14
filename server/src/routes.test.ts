@@ -295,3 +295,274 @@ test('admin endpoints: settings update (including clearing optional fields to NU
 
   await app.close();
 });
+
+test('room-wide group chat: post, list, delete by author/owner, forbidden for non-participants, available in lobby and drawn', async () => {
+  const { app } = await createTestApp();
+
+  const createRes = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: authHeader(1001),
+    payload: { title: 'Чат комнаты тест' },
+  });
+  assert.equal(createRes.statusCode, 201);
+  const { id: roomId, code } = createRes.json() as { id: string; code: string };
+
+  for (const uid of [1002, 1003]) {
+    const joinRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms/join',
+      headers: authHeader(uid),
+      payload: { code },
+    });
+    assert.equal(joinRes.statusCode, 200);
+  }
+
+  // Non-participant 1004 is forbidden from reading and posting
+  const outsiderGet = await app.inject({
+    method: 'GET',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1004),
+  });
+  assert.equal(outsiderGet.statusCode, 403);
+
+  const outsiderPost = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1004),
+    payload: { body: 'Пустите!' },
+  });
+  assert.equal(outsiderPost.statusCode, 403);
+
+  // Empty message returns 400
+  const emptyPost = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1001),
+    payload: { body: '   ' },
+  });
+  assert.equal(emptyPost.statusCode, 400);
+
+  // Post messages in lobby
+  const msg1Res = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1001),
+    payload: { body: 'Всем привет в лобби!' },
+  });
+  assert.equal(msg1Res.statusCode, 201);
+  const msg1 = msg1Res.json() as {
+    id: number;
+    body: string;
+    isMine: boolean;
+    user: { id: number; displayName: string };
+  };
+  assert.equal(msg1.body, 'Всем привет в лобби!');
+  assert.equal(msg1.isMine, true);
+  assert.equal(msg1.user.id, 1001);
+
+  const msg2Res = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1002),
+    payload: { body: 'Привет, давайте бюджет 50 BYN!' },
+  });
+  assert.equal(msg2Res.statusCode, 201);
+  const msg2 = msg2Res.json() as { id: number; body: string; isMine: boolean; user: { id: number } };
+  assert.equal(msg2.user.id, 1002);
+
+  // List messages as user 1002
+  const listRes = await app.inject({
+    method: 'GET',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1002),
+  });
+  assert.equal(listRes.statusCode, 200);
+  const listData = listRes.json() as {
+    messages: Array<{ id: number; body: string; isMine: boolean; user: { id: number } }>;
+  };
+  assert.equal(listData.messages.length, 2);
+  assert.equal(listData.messages[0].id, msg1.id);
+  assert.equal(listData.messages[0].isMine, false);
+  assert.equal(listData.messages[1].id, msg2.id);
+  assert.equal(listData.messages[1].isMine, true);
+
+  // Room detail reports roomChatCount = 2
+  const detailRes = await app.inject({
+    method: 'GET',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1002),
+  });
+  assert.equal(detailRes.statusCode, 200);
+  assert.equal((detailRes.json() as { roomChatCount: number }).roomChatCount, 2);
+
+  // Non-author non-owner (1003) cannot delete msg2
+  const forbiddenDel = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/room-chat/${msg2.id}`,
+    headers: authHeader(1003),
+  });
+  assert.equal(forbiddenDel.statusCode, 403);
+
+  // Non-participant (1004) cannot delete msg2
+  const outsiderDel = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/room-chat/${msg2.id}`,
+    headers: authHeader(1004),
+  });
+  assert.equal(outsiderDel.statusCode, 403);
+
+  // Author (1002) can delete their own message
+  const authorDel = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/room-chat/${msg2.id}`,
+    headers: authHeader(1002),
+  });
+  assert.equal(authorDel.statusCode, 200);
+  assert.deepEqual(authorDel.json(), { ok: true });
+
+  // User 1003 posts a message, then room owner (1001) deletes it
+  const msg3Res = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1003),
+    payload: { body: 'Удалит организатор' },
+  });
+  assert.equal(msg3Res.statusCode, 201);
+  const msg3 = msg3Res.json() as { id: number };
+
+  const ownerDel = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/room-chat/${msg3.id}`,
+    headers: authHeader(1001),
+  });
+  assert.equal(ownerDel.statusCode, 200);
+  assert.deepEqual(ownerDel.json(), { ok: true });
+
+  // Deleting already-deleted message returns 404
+  const notFoundDel = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/room-chat/${msg3.id}`,
+    headers: authHeader(1001),
+  });
+  assert.equal(notFoundDel.statusCode, 404);
+
+  // Run draw and verify room chat still works in drawn status
+  const drawRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/draw`,
+    headers: authHeader(1001),
+  });
+  assert.equal(drawRes.statusCode, 200);
+
+  const postDrawnRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1003),
+    payload: { body: 'Ура, жеребьёвка прошла!' },
+  });
+  assert.equal(postDrawnRes.statusCode, 201);
+
+  const listDrawnRes = await app.inject({
+    method: 'GET',
+    url: `/api/rooms/${roomId}/room-chat`,
+    headers: authHeader(1001),
+  });
+  assert.equal(listDrawnRes.statusCode, 200);
+  assert.equal((listDrawnRes.json() as { messages: unknown[] }).messages.length, 2);
+
+  await app.close();
+});
+
+test('participant self-leave: works in lobby, clears exclusions, blocked for owner, other non-owners, and after draw', async () => {
+  const { app, db } = await createTestApp();
+
+  const createRes = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: authHeader(1001),
+    payload: { title: 'Выход из комнаты тест' },
+  });
+  assert.equal(createRes.statusCode, 201);
+  const { id: roomId, code } = createRes.json() as { id: string; code: string };
+
+  for (const uid of [1002, 1003, 1004]) {
+    const joinRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms/join',
+      headers: authHeader(uid),
+      payload: { code },
+    });
+    assert.equal(joinRes.statusCode, 200);
+  }
+
+  // Add mutual exclusion involving 1004
+  const exclRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/exclusions`,
+    headers: authHeader(1001),
+    payload: { giverId: 1002, receiverId: 1004, mutual: true },
+  });
+  assert.equal(exclRes.statusCode, 200);
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) as c FROM exclusions WHERE room_id = ?').get(roomId) as { c: number }).c,
+    2
+  );
+
+  // Non-owner 1002 cannot remove 1003
+  const kickOther = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/participants/1003`,
+    headers: authHeader(1002),
+  });
+  assert.equal(kickOther.statusCode, 403);
+
+  // Owner 1001 cannot leave themselves
+  const ownerLeave = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/participants/1001`,
+    headers: authHeader(1001),
+  });
+  assert.equal(ownerLeave.statusCode, 400);
+
+  // Non-owner 1004 leaves themselves in lobby
+  const selfLeave = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/participants/1004`,
+    headers: authHeader(1004),
+  });
+  assert.equal(selfLeave.statusCode, 200);
+  assert.deepEqual(selfLeave.json(), { ok: true });
+
+  // Exclusions involving 1004 were cleaned up
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) as c FROM exclusions WHERE room_id = ?').get(roomId) as { c: number }).c,
+    0
+  );
+
+  // 1004 no longer has access to the room
+  const roomAfterLeave = await app.inject({
+    method: 'GET',
+    url: `/api/rooms/${roomId}`,
+    headers: authHeader(1004),
+  });
+  assert.equal(roomAfterLeave.statusCode, 403);
+
+  // Run draw with remaining 3 participants (1001, 1002, 1003)
+  const drawRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/draw`,
+    headers: authHeader(1001),
+  });
+  assert.equal(drawRes.statusCode, 200);
+
+  // After draw, 1002 cannot leave
+  const leaveAfterDraw = await app.inject({
+    method: 'DELETE',
+    url: `/api/rooms/${roomId}/participants/1002`,
+    headers: authHeader(1002),
+  });
+  assert.equal(leaveAfterDraw.statusCode, 409);
+
+  await app.close();
+});

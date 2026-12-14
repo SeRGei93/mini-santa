@@ -2,6 +2,7 @@ import { getTelegramInitData } from './telegram';
 import type {
   ChatMessage,
   MeResponse,
+  RoomChatMessage,
   RoomDetailResponse,
   RoomSummary,
   WishlistData,
@@ -153,6 +154,25 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ body }),
     }),
+
+  getRoomChat: (roomId: string) =>
+    request<{ messages: RoomChatMessage[] }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/room-chat`
+    ),
+
+  sendRoomChatMessage: (roomId: string, body: string) =>
+    request<RoomChatMessage>(`/api/rooms/${encodeURIComponent(roomId)}/room-chat`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    }),
+
+  deleteRoomChatMessage: (roomId: string, messageId: number) =>
+    request<{ ok: boolean }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/room-chat/${messageId}`,
+      {
+        method: 'DELETE',
+      }
+    ),
 
   seedDemoParticipants: (roomId: string) =>
     request<{ ok: boolean }>(`/api/dev/rooms/${encodeURIComponent(roomId)}/seed-demo`, {

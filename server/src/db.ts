@@ -64,6 +64,14 @@ export interface MessageRow {
   created_at: string;
 }
 
+export interface RoomMessageRow {
+  id: number;
+  room_id: string;
+  user_id: number;
+  body: string;
+  created_at: string;
+}
+
 let dbInstance: Database.Database | null = null;
 
 export function getDb(customPath?: string): Database.Database {
@@ -141,6 +149,17 @@ export function getDb(customPath?: string): Database.Database {
 
     CREATE INDEX IF NOT EXISTS idx_messages_pair
       ON messages (room_id, giver_id, receiver_id, id);
+
+    CREATE TABLE IF NOT EXISTS room_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_room_messages_room
+      ON room_messages (room_id, id);
   `);
 
   try {

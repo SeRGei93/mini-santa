@@ -11,6 +11,7 @@ import {
   type ExclusionRow,
   type MessageRow,
   type ParticipantRow,
+  type RoomMessageRow,
   type RoomRow,
   type UserRow,
 } from './db.js';
@@ -336,6 +337,12 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       chatStats = { asSantaCount, withSantaCount };
     }
 
+    const roomChatCount = (
+      db
+        .prepare('SELECT COUNT(*) as c FROM room_messages WHERE room_id = ?')
+        .get(room.id) as { c: number }
+    ).c;
+
     return {
       room: {
         id: room.id,
@@ -390,6 +397,7 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       })),
       recipient,
       chatStats,
+      roomChatCount,
     };
   });
 
@@ -861,6 +869,153 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       body: parsed.data.body,
       createdAt: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/rooms/:id/room-chat', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) {
+      return reply.code(404).send({ error: 'Комната не найдена' });
+    }
+
+    const isParticipant = db
+      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
+      .get(room.id, user.id);
+    if (!isParticipant) {
+      return reply.code(403).send({ error: 'Вы не состоите в этой комнате' });
+    }
+
+    const rows = db
+      .prepare(
+        `
+        SELECT
+          m.id,
+          m.user_id,
+          m.body,
+          m.created_at,
+          u.first_name,
+          u.last_name,
+          u.username,
+          u.photo_url,
+          u.updated_at
+        FROM (
+          SELECT id, user_id, body, created_at
+          FROM room_messages
+          WHERE room_id = ?
+          ORDER BY id DESC
+          LIMIT 200
+        ) m
+        JOIN users u ON u.id = m.user_id
+        ORDER BY m.id ASC
+      `
+      )
+      .all(room.id) as Array<
+      Pick<RoomMessageRow, 'id' | 'user_id' | 'body' | 'created_at'> &
+        Omit<UserRow, 'id' | 'bot_started_at'>
+    >;
+
+    return {
+      messages: rows.map((m) => ({
+        id: m.id,
+        body: m.body,
+        createdAt: m.created_at,
+        isMine: m.user_id === user.id,
+        user: formatUser({
+          id: m.user_id,
+          first_name: m.first_name,
+          last_name: m.last_name,
+          username: m.username,
+          photo_url: m.photo_url,
+          updated_at: m.updated_at,
+        }),
+      })),
+    };
+  });
+
+  app.post('/api/rooms/:id/room-chat', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id } = request.params as { id: string };
+    const parsed = messageSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Пустое сообщение' });
+    }
+
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) {
+      return reply.code(404).send({ error: 'Комната не найдена' });
+    }
+
+    const isParticipant = db
+      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
+      .get(room.id, user.id);
+    if (!isParticipant) {
+      return reply.code(403).send({ error: 'Вы не состоите в этой комнате' });
+    }
+
+    const info = db
+      .prepare(
+        `
+        INSERT INTO room_messages (room_id, user_id, body)
+        VALUES (?, ?, ?)
+      `
+      )
+      .run(room.id, user.id, parsed.data.body);
+
+    const createdId = Number(info.lastInsertRowid);
+    const createdRow = db
+      .prepare('SELECT id, body, created_at FROM room_messages WHERE id = ?')
+      .get(createdId) as Pick<RoomMessageRow, 'id' | 'body' | 'created_at'>;
+    const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+
+    return reply.code(201).send({
+      id: createdRow.id,
+      body: createdRow.body,
+      createdAt: createdRow.created_at,
+      isMine: true,
+      user: formatUser(userRow),
+    });
+  });
+
+  app.delete('/api/rooms/:id/room-chat/:messageId', async (request, reply) => {
+    const user = auth(request, reply);
+    if (!user) return;
+
+    const { id, messageId } = request.params as { id: string; messageId: string };
+    const msgId = Number(messageId);
+    if (!Number.isInteger(msgId) || msgId <= 0) {
+      return reply.code(400).send({ error: 'Некорректный ID сообщения' });
+    }
+
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+    if (!room) {
+      return reply.code(404).send({ error: 'Комната не найдена' });
+    }
+
+    const isParticipant = db
+      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
+      .get(room.id, user.id);
+    if (!isParticipant) {
+      return reply.code(403).send({ error: 'Вы не состоите в этой комнате' });
+    }
+
+    const message = db
+      .prepare('SELECT * FROM room_messages WHERE id = ? AND room_id = ?')
+      .get(msgId, room.id) as RoomMessageRow | undefined;
+    if (!message) {
+      return reply.code(404).send({ error: 'Сообщение не найдено' });
+    }
+
+    if (message.user_id !== user.id && room.owner_id !== user.id) {
+      return reply.code(403).send({ error: 'Удалять можно только свои сообщения' });
+    }
+
+    db.prepare('DELETE FROM room_messages WHERE id = ? AND room_id = ?').run(msgId, room.id);
+    return { ok: true };
   });
 
   if (config.devAuthBypass) {

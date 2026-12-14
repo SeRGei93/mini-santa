@@ -7,7 +7,9 @@ import {
   Gift,
   Heart,
   Link2,
+  LogOut,
   MessageCircle,
+  MessagesSquare,
   Plus,
   Settings,
   Share2,
@@ -23,11 +25,12 @@ import { Avatar } from './Avatar';
 import { BynIcon, shouldAppendBynSymbol } from './BynIcon';
 import { GiftRevealCard } from './GiftRevealCard';
 import { AnonymousChat } from './AnonymousChat';
+import { RoomChat } from './RoomChat';
 import { NotifyBanner } from './NotifyBanner';
 import { RoomAdminPanel } from './RoomAdminPanel';
 import { haptic, shareInTelegram } from '../telegram';
 
-type RoomTab = 'gift' | 'participants' | 'wishlist' | 'exclusions' | 'chat' | 'admin';
+type RoomTab = 'gift' | 'participants' | 'wishlist' | 'exclusions' | 'chat' | 'room-chat' | 'admin';
 
 export function RoomView({
   roomId,
@@ -65,13 +68,16 @@ export function RoomView({
   const [mutual, setMutual] = useState(true);
 
   const [drawing, setDrawing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [roomChatCount, setRoomChatCount] = useState(0);
 
   const loadRoom = useCallback(
     async (setDefaultTab = false) => {
       try {
         const res = await api.getRoom(roomId);
         setData(res);
+        setRoomChatCount(res.roomChatCount);
         setWant(res.myWishlist.want);
         setAvoid(res.myWishlist.avoid);
         setLinks(res.myWishlist.links);
@@ -219,6 +225,26 @@ export function RoomView({
     }
   };
 
+  const handleLeaveRoom = async () => {
+    if (!data || leaving) return;
+    if (!window.confirm(`Выйти из комнаты «${data.room.title}»?`)) {
+      return;
+    }
+    setLeaving(true);
+    haptic('light');
+    try {
+      await api.removeParticipant(data.room.id, currentUserId);
+      haptic('success');
+      onToast('Вы вышли из комнаты');
+      onBack();
+    } catch (err) {
+      haptic('error');
+      onToast(err instanceof Error ? err.message : 'Не удалось выйти из комнаты');
+    } finally {
+      setLeaving(false);
+    }
+  };
+
   if (loading || !data) {
     return (
       <div className="py-20 text-center text-sm text-amber-100/60">Загружаем комнату...</div>
@@ -231,8 +257,13 @@ export function RoomView({
   const tabs: Array<{ id: RoomTab; label: string; icon: ReactNode }> = [];
   if (room.status === 'drawn') {
     tabs.push({ id: 'gift', label: 'Подопечный', icon: <Gift className="h-4 w-4" /> });
-    tabs.push({ id: 'chat', label: 'Чат', icon: <MessageCircle className="h-4 w-4" /> });
+    tabs.push({ id: 'chat', label: 'Анонимный чат', icon: <MessageCircle className="h-4 w-4" /> });
   }
+  tabs.push({
+    id: 'room-chat',
+    label: roomChatCount > 0 ? `Общий чат (${roomChatCount})` : 'Общий чат',
+    icon: <MessagesSquare className="h-4 w-4" />,
+  });
   tabs.push({
     id: 'participants',
     label: `Участники (${participants.length})`,
@@ -365,6 +396,17 @@ export function RoomView({
         />
       )}
 
+      {/* Tab: Room-Wide Group Chat */}
+      {tab === 'room-chat' && (
+        <RoomChat
+          roomId={room.id}
+          ownerId={room.ownerId}
+          isOwner={room.isOwner}
+          onToast={onToast}
+          onCountChange={setRoomChatCount}
+        />
+      )}
+
       {/* Tab: Participants */}
       {tab === 'participants' && (
         <div className="space-y-3">
@@ -425,6 +467,24 @@ export function RoomView({
                 {drawing ? 'Проводим жеребьёвку...' : 'Провести жеребьёвку'}
               </button>
             </div>
+          )}
+
+          {!room.isOwner && room.status === 'lobby' && (
+            <button
+              type="button"
+              disabled={leaving}
+              onClick={handleLeaveRoom}
+              className="glass-card flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" />
+              {leaving ? 'Выходим...' : 'Покинуть комнату'}
+            </button>
+          )}
+
+          {!room.isOwner && room.status === 'drawn' && (
+            <p className="px-2 text-center text-xs text-amber-100/45">
+              После жеребьёвки выйти из комнаты нельзя — обратись к организатору
+            </p>
           )}
         </div>
       )}
