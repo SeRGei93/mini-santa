@@ -9,6 +9,7 @@ export interface UserRow {
   last_name: string | null;
   username: string | null;
   photo_url: string | null;
+  bot_started_at: string | null;
   updated_at: string;
 }
 
@@ -84,6 +85,7 @@ export function getDb(customPath?: string): Database.Database {
       last_name TEXT,
       username TEXT,
       photo_url TEXT,
+      bot_started_at TEXT,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -141,6 +143,12 @@ export function getDb(customPath?: string): Database.Database {
       ON messages (room_id, giver_id, receiver_id, id);
   `);
 
+  try {
+    db.exec('ALTER TABLE users ADD COLUMN bot_started_at TEXT');
+  } catch {
+    // Column already exists
+  }
+
   if (!customPath) {
     dbInstance = db;
   }
@@ -175,6 +183,20 @@ export function upsertUser(
   });
 
   return db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+}
+
+export function markUserBotStarted(
+  db: Database.Database,
+  user: {
+    id: number;
+    first_name: string;
+    last_name?: string | null;
+    username?: string | null;
+    photo_url?: string | null;
+  }
+): void {
+  upsertUser(db, user);
+  db.prepare("UPDATE users SET bot_started_at = datetime('now') WHERE id = ?").run(user.id);
 }
 
 export function parseWishlistLinks(raw: string | null | undefined): WishlistLink[] {

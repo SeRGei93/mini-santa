@@ -22,6 +22,7 @@ import { Avatar } from './Avatar';
 import { BynIcon, shouldAppendBynSymbol } from './BynIcon';
 import { GiftRevealCard } from './GiftRevealCard';
 import { AnonymousChat } from './AnonymousChat';
+import { NotifyBanner } from './NotifyBanner';
 import { haptic, shareInTelegram } from '../telegram';
 
 type RoomTab = 'gift' | 'participants' | 'wishlist' | 'exclusions' | 'chat';
@@ -30,12 +31,16 @@ export function RoomView({
   roomId,
   devMode,
   currentUserId,
+  botUsername,
+  botStarted,
   onBack,
   onToast,
 }: {
   roomId: string;
   devMode: boolean;
   currentUserId: number;
+  botUsername: string;
+  botStarted: boolean;
   onBack: () => void;
   onToast: (msg: string) => void;
 }) {
@@ -260,6 +265,8 @@ export function RoomView({
       </div>
 
       {/* Room Meta + Invite */}
+      <NotifyBanner botUsername={botUsername} botStarted={botStarted} roomCode={room.code} />
+
       {room.status === 'lobby' && (
         <div className="glass-card rounded-3xl p-4">
           {room.description && (

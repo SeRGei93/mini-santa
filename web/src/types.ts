@@ -18,6 +18,7 @@ export interface MeResponse {
   devMode: boolean;
   devUsers: DevUserOption[];
   botUsername: string;
+  botStarted: boolean;
   miniAppShortName: string;
 }
 

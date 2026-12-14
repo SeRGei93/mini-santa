@@ -1,6 +1,6 @@
 import { Bot, InlineKeyboard } from 'grammy';
 import { config } from './config.js';
-import type { RoomRow } from './db.js';
+import { getDb, markUserBotStarted, type RoomRow } from './db.js';
 
 let bot: Bot | null = null;
 let resolvedBotUsername = config.botUsername;
@@ -27,7 +27,25 @@ export async function startBot(): Promise<void> {
   bot = new Bot(config.botToken);
 
   bot.command('start', async (ctx) => {
+    if (ctx.from) {
+      markUserBotStarted(getDb(), {
+        id: ctx.from.id,
+        first_name: ctx.from.first_name,
+        last_name: ctx.from.last_name ?? null,
+        username: ctx.from.username ?? null,
+      });
+    }
+
     const payload = (ctx.match ?? '').trim();
+    if (payload === 'notify') {
+      const keyboard = new InlineKeyboard().webApp('🎅 Вернуться в Тайного Санту', config.miniAppUrl);
+      await ctx.reply(
+        '🔔 Уведомления включены! Я напишу, когда пройдёт жеребьёвка или придёт анонимное сообщение.',
+        { reply_markup: keyboard }
+      );
+      return;
+    }
+
     const roomCode = payload.startsWith('room_') ? payload.slice(5) : undefined;
     const webAppUrl = roomCode
       ? `${config.miniAppUrl}?room=${encodeURIComponent(roomCode)}`

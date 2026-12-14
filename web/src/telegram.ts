@@ -81,3 +81,12 @@ export function shareInTelegram(url: string, text: string): boolean {
   }
   return false;
 }
+
+export function openTelegramUrl(url: string): void {
+  const tg = getTg();
+  if (tg?.openTelegramLink) {
+    tg.openTelegramLink(url);
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

@@ -59,6 +59,23 @@ export function App() {
     void loadBootstrap(true);
   }, [loadBootstrap]);
 
+  useEffect(() => {
+    const refreshMe = () => {
+      if (document.visibilityState === 'visible') {
+        void api
+          .getMe()
+          .then((res) => setMe(res))
+          .catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', refreshMe);
+    window.addEventListener('focus', refreshMe);
+    return () => {
+      document.removeEventListener('visibilitychange', refreshMe);
+      window.removeEventListener('focus', refreshMe);
+    };
+  }, []);
+
   const handleSwitchDevUser = async (userId: number) => {
     setStoredDevUserId(userId);
     await loadBootstrap(false);
@@ -102,6 +119,8 @@ export function App() {
             roomId={activeRoomId}
             devMode={me.devMode}
             currentUserId={me.user.id}
+            botUsername={me.botUsername}
+            botStarted={me.botStarted}
             onBack={() => {
               setActiveRoomId(null);
               void refreshRooms();
@@ -113,6 +132,8 @@ export function App() {
             user={me.user}
             rooms={rooms}
             loading={loadingRooms}
+            botUsername={me.botUsername}
+            botStarted={me.botStarted}
             onSelectRoom={(id) => setActiveRoomId(id)}
             onRefresh={refreshRooms}
             onToast={showToast}

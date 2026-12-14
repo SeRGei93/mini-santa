@@ -95,7 +95,7 @@ function requireAuth(request: FastifyRequest, reply: FastifyReply): AuthUser | n
   return user;
 }
 
-function formatUser(row: UserRow) {
+function formatUser(row: Omit<UserRow, 'bot_started_at'>) {
   return {
     id: row.id,
     firstName: row.first_name,
@@ -126,6 +126,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
           }))
         : [],
       botUsername: getBotUsername(),
+      botStarted: Boolean(row.bot_started_at),
       miniAppShortName: config.miniAppShortName,
     };
   });

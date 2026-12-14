@@ -4,6 +4,7 @@ import { ChevronRight, Gift, KeyRound, Plus, Sparkles, Users, X } from 'lucide-r
 import type { RoomSummary, UserInfo } from '../types';
 import { Avatar } from './Avatar';
 import { BynIcon } from './BynIcon';
+import { NotifyBanner } from './NotifyBanner';
 import { api } from '../api';
 import { haptic } from '../telegram';
 
@@ -11,6 +12,8 @@ export function HomeView({
   user,
   rooms,
   loading,
+  botUsername,
+  botStarted,
   onSelectRoom,
   onRefresh,
   onToast,
@@ -18,6 +21,8 @@ export function HomeView({
   user: UserInfo;
   rooms: RoomSummary[];
   loading: boolean;
+  botUsername: string;
+  botStarted: boolean;
   onSelectRoom: (id: string) => void;
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
@@ -128,6 +133,8 @@ export function HomeView({
           </button>
         </div>
       </div>
+
+      <NotifyBanner botUsername={botUsername} botStarted={botStarted} />
 
       {/* Rooms List */}
       <div>
