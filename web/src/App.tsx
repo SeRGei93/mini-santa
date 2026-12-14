@@ -101,7 +101,7 @@ export function App() {
       <main className="safe-bottom relative z-10 mx-auto max-w-md px-4 pt-4">
         {error ? (
           <div className="glass-card rounded-3xl p-6 text-center">
-            <p className="text-sm font-semibold text-[#FF5CA8]">{error}</p>
+            <p className="text-sm font-semibold text-rose-300">{error}</p>
             <button
               type="button"
               onClick={() => void loadBootstrap(false)}
@@ -111,7 +111,7 @@ export function App() {
             </button>
           </div>
         ) : !me ? (
-          <div className="py-24 text-center text-sm text-[#E4D9F8]/70">
+          <div className="py-24 text-center text-sm text-amber-100/65">
             ❄️ Загружаем Тайного Санту...
           </div>
         ) : activeRoomId ? (
@@ -147,7 +147,7 @@ export function App() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
-            className="fixed right-4 bottom-5 left-4 z-50 mx-auto max-w-md rounded-2xl border border-[#C95BFF]/40 bg-[#140F20]/95 px-4 py-3 text-center text-xs font-medium text-[#FAF8FF] shadow-[0_12px_32px_-8px_rgba(201,91,255,0.4)] backdrop-blur-md"
+            className="fixed right-4 bottom-5 left-4 z-50 mx-auto max-w-md rounded-2xl border border-amber-300/30 bg-[#102530]/95 px-4 py-3 text-center text-xs font-medium text-amber-50 shadow-2xl backdrop-blur-md"
           >
             {toast}
           </motion.div>

@@ -34,8 +34,8 @@ export function initTelegramApp(): void {
   try {
     tg.ready();
     tg.expand();
-    tg.setHeaderColor?.('#0A0A0E');
-    tg.setBackgroundColor?.('#0A0A0E');
+    tg.setHeaderColor?.('#071520');
+    tg.setBackgroundColor?.('#071520');
   } catch {
     // Ignore outside Telegram
   }

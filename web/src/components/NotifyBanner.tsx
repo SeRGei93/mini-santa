@@ -20,15 +20,15 @@ export function NotifyBanner({
   };
 
   return (
-    <div className="glass-card relative overflow-hidden rounded-3xl border-[#C95BFF]/35 p-4">
-      <div className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full bg-[#FFE800]/15 blur-2xl" />
+    <div className="glass-card relative overflow-hidden rounded-3xl border-amber-300/30 p-4">
+      <div className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full bg-amber-300/15 blur-2xl" />
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#C95BFF]/20 text-[#FFE800] ring-1 ring-[#FFE800]/30">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/30">
           <Bell className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold text-[#FAF8FF]">Уведомления в Telegram</div>
-          <p className="mt-0.5 text-[11px] leading-snug text-[#E4D9F8]/75">
+          <div className="text-xs font-bold text-[#f8f3e6]">Уведомления в Telegram</div>
+          <p className="mt-0.5 text-[11px] leading-snug text-amber-100/75">
             Нажми Start в боте, чтобы получать пуши о жеребьёвке и анонимных сообщениях
           </p>
         </div>
