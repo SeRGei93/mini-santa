@@ -2,10 +2,20 @@ node_modules/
 dist/
 server/dist/
 web/dist/
+*.tsbuildinfo
 data/
 *.db
 *.db-shm
 *.db-wal
 .env
 .env.local
+
+# IDE / Editors / OS
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
 .DS_Store
+Thumbs.db
