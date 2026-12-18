@@ -117,3 +117,12 @@ export async function notifyAnonymousMessage(
     .sendMessage(targetUserId, `${title}\n\n«${clipped}»`, { reply_markup: keyboard })
     .catch(() => undefined);
 }
+
+export async function notifyWishlistFilled(room: RoomRow, santaUserId: number): Promise<void> {
+  if (!bot) return;
+  const webAppUrl = `${config.miniAppUrl}?room=${encodeURIComponent(room.code)}`;
+  const keyboard = new InlineKeyboard().webApp('🎁 Посмотреть вишлист', webAppUrl);
+  const text = `🎁 Твой подопечный в комнате «${room.title}» заполнил вишлист!\n\nОткрой приложение, чтобы посмотреть пожелания к подарку.`;
+
+  await bot.api.sendMessage(santaUserId, text, { reply_markup: keyboard }).catch(() => undefined);
+}

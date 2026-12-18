@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
 import { getDb } from './db.js';
-import { registerRoutes } from './routes.js';
+import { registerRoutes, type RouteNotifiers } from './routes.js';
 
-async function createTestApp() {
+async function createTestApp(notifiers: RouteNotifiers = {}) {
   const db = getDb(':memory:');
   const app = Fastify({ logger: false });
-  await registerRoutes(app, db);
+  await registerRoutes(app, db, notifiers);
   return { app, db };
 }
 
@@ -771,6 +771,257 @@ test('date poll: create with pollDates, multi-choice vote toggle, visible progre
   assert.equal(afterPut.datePoll.options[1].id, opt2.id);
   assert.equal(afterPut.datePoll.options[1].voteCount, 2);
   assert.equal(afterPut.datePoll.totalVoters, 2);
+
+  await app.close();
+});
+
+test('wishlist lock after draw: empty wishlist can be filled once and notifies Santa, filled wishlist is locked until reset', async () => {
+  const wishlistNotifications: Array<{ roomId: string; santaUserId: number }> = [];
+  const { app, db } = await createTestApp({
+    notifyWishlistFilled: async (room, santaUserId) => {
+      wishlistNotifications.push({ roomId: room.id, santaUserId });
+    },
+  });
+
+  // 1. Create room and join 3 more participants (1001..1004)
+  const createRes = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: authHeader(1001),
+    payload: { title: 'Тест вишлиста после жеребьёвки' },
+  });
+  assert.equal(createRes.statusCode, 201);
+  const { id: roomId, code } = createRes.json() as { id: string; code: string };
+
+  for (const uid of [1002, 1003, 1004]) {
+    const joinRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms/join',
+      headers: authHeader(uid),
+      payload: { code },
+    });
+    assert.equal(joinRes.statusCode, 200);
+  }
+
+  // Create a second room to check non-participant -> 403 (using valid DEV_USER 1004)
+  const otherRoomRes = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: authHeader(1001),
+    payload: { title: 'Закрытая комната' },
+  });
+  assert.equal(otherRoomRes.statusCode, 201);
+  const { id: otherRoomId } = otherRoomRes.json() as { id: string };
+
+  // Nonexistent room -> 404, non-participant -> 403
+  const missingRoomRes = await app.inject({
+    method: 'PUT',
+    url: '/api/rooms/no-such-room/wishlist',
+    headers: authHeader(1001),
+    payload: { want: 'Книга', avoid: '', links: [] },
+  });
+  assert.equal(missingRoomRes.statusCode, 404);
+
+  const outsiderRes = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${otherRoomId}/wishlist`,
+    headers: authHeader(1004),
+    payload: { want: 'Книга', avoid: '', links: [] },
+  });
+  assert.equal(outsiderRes.statusCode, 403);
+
+  // In lobby: participant can fill, edit, clear, and refill freely with no notifications
+  const lobbyFill1 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1001),
+    payload: { want: 'Кофе', avoid: '', links: [] },
+  });
+  assert.equal(lobbyFill1.statusCode, 200);
+
+  const lobbyClear = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1001),
+    payload: { want: '', avoid: '', links: [] },
+  });
+  assert.equal(lobbyClear.statusCode, 200);
+
+  const lobbyRefill = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1001),
+    payload: { want: 'Чай', avoid: 'Сладкое', links: [] },
+  });
+  assert.equal(lobbyRefill.statusCode, 200);
+
+  const lobbyDetail1001 = (
+    await app.inject({
+      method: 'GET',
+      url: `/api/rooms/${roomId}`,
+      headers: authHeader(1001),
+    })
+  ).json() as { canEditWishlist: boolean };
+  assert.equal(lobbyDetail1001.canEditWishlist, true);
+
+  // 1003 fills only links before draw
+  const lobbyLinks1003 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1003),
+    payload: {
+      want: '',
+      avoid: '',
+      links: [{ title: 'Кружка', url: 'https://example.com/mug' }],
+    },
+  });
+  assert.equal(lobbyLinks1003.statusCode, 200);
+  assert.equal(wishlistNotifications.length, 0);
+
+  // 2. Run draw (1001 filled want, 1002 empty, 1003 filled links, 1004 empty)
+  const drawRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/draw`,
+    headers: authHeader(1001),
+  });
+  assert.equal(drawRes.statusCode, 200);
+
+  const getCanEdit = async (uid: number) =>
+    (
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/rooms/${roomId}`,
+          headers: authHeader(uid),
+        })
+      ).json() as { canEditWishlist: boolean }
+    ).canEditWishlist;
+
+  assert.equal(await getCanEdit(1001), false);
+  assert.equal(await getCanEdit(1002), true);
+  assert.equal(await getCanEdit(1003), false);
+  assert.equal(await getCanEdit(1004), true);
+
+  // Filled wishlists (1001 and 1003) are locked -> 409, DB unchanged, no notification
+  const lock1001 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1001),
+    payload: { want: 'Новое желание', avoid: '', links: [] },
+  });
+  assert.equal(lock1001.statusCode, 409);
+
+  const lock1003 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1003),
+    payload: { want: 'Добавка', avoid: '', links: [] },
+  });
+  assert.equal(lock1003.statusCode, 409);
+
+  const row1001 = db
+    .prepare('SELECT wishlist_want FROM participants WHERE room_id = ? AND user_id = ?')
+    .get(roomId, 1001) as { wishlist_want: string };
+  assert.equal(row1001.wishlist_want, 'Чай');
+  assert.equal(wishlistNotifications.length, 0);
+
+  // Empty wishlist (1002) submitting whitespace-only -> 400, still editable, no notification
+  const emptySave1002 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1002),
+    payload: { want: '   ', avoid: '  ', links: [] },
+  });
+  assert.equal(emptySave1002.statusCode, 400);
+  assert.equal(await getCanEdit(1002), true);
+  assert.equal(wishlistNotifications.length, 0);
+
+  // Empty wishlist (1002) fills once -> 200, locked afterwards, Santa sees it and gets notified once
+  const santaOf1002 = (
+    db
+      .prepare('SELECT giver_id FROM assignments WHERE room_id = ? AND receiver_id = ?')
+      .get(roomId, 1002) as { giver_id: number }
+  ).giver_id;
+
+  const fill1002 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1002),
+    payload: { want: 'Тёплый плед', avoid: 'Сладкое', links: [] },
+  });
+  assert.equal(fill1002.statusCode, 200);
+  assert.equal(await getCanEdit(1002), false);
+
+  const santaView = (
+    await app.inject({
+      method: 'GET',
+      url: `/api/rooms/${roomId}`,
+      headers: authHeader(santaOf1002),
+    })
+  ).json() as { recipient: { user: { id: number }; wishlist: { want: string; avoid: string } } };
+  assert.equal(santaView.recipient.user.id, 1002);
+  assert.equal(santaView.recipient.wishlist.want, 'Тёплый плед');
+  assert.equal(santaView.recipient.wishlist.avoid, 'Сладкое');
+  assert.deepEqual(wishlistNotifications, [{ roomId, santaUserId: santaOf1002 }]);
+
+  // 1002 cannot edit a second time -> 409, no duplicate notification
+  const secondEdit1002 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1002),
+    payload: { want: 'Другой плед', avoid: '', links: [] },
+  });
+  assert.equal(secondEdit1002.statusCode, 409);
+  assert.equal(wishlistNotifications.length, 1);
+
+  // Admin fills 1004's empty wishlist -> 200, notifies santaOf1004 once
+  const santaOf1004 = (
+    db
+      .prepare('SELECT giver_id FROM assignments WHERE room_id = ? AND receiver_id = ?')
+      .get(roomId, 1004) as { giver_id: number }
+  ).giver_id;
+
+  const adminFill1004 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/participants/1004/wishlist`,
+    headers: authHeader(1001),
+    payload: { want: 'Настольная игра', avoid: '', links: [] },
+  });
+  assert.equal(adminFill1004.statusCode, 200);
+  assert.deepEqual(wishlistNotifications, [
+    { roomId, santaUserId: santaOf1002 },
+    { roomId, santaUserId: santaOf1004 },
+  ]);
+
+  // Admin editing already-filled 1001 succeeds -> 200, does NOT fire notification
+  const adminEdit1001 = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/participants/1001/wishlist`,
+    headers: authHeader(1001),
+    payload: { want: 'Улун', avoid: 'Сладкое', links: [] },
+  });
+  assert.equal(adminEdit1001.statusCode, 200);
+  assert.equal(wishlistNotifications.length, 2);
+
+  // 3. After reset-draw, wishlists become editable again in lobby
+  const resetRes = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${roomId}/reset-draw`,
+    headers: authHeader(1001),
+  });
+  assert.equal(resetRes.statusCode, 200);
+
+  assert.equal(await getCanEdit(1001), true);
+  assert.equal(await getCanEdit(1002), true);
+
+  const editAfterReset = await app.inject({
+    method: 'PUT',
+    url: `/api/rooms/${roomId}/wishlist`,
+    headers: authHeader(1002),
+    payload: { want: 'Книга', avoid: '', links: [] },
+  });
+  assert.equal(editAfterReset.statusCode, 200);
+  assert.equal(wishlistNotifications.length, 2);
 
   await app.close();
 });

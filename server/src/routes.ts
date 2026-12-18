@@ -16,6 +16,7 @@ import {
   type RoomMessageRow,
   type RoomRow,
   type UserRow,
+  type WishlistLink,
 } from './db.js';
 import { computeDraw } from './draw.js';
 import {
@@ -23,6 +24,7 @@ import {
   getBotUsername,
   notifyAnonymousMessage,
   notifyDrawComplete,
+  notifyWishlistFilled,
 } from './bot.js';
 
 declare module 'fastify' {
@@ -144,8 +146,33 @@ function formatUser(row: Omit<UserRow, 'bot_started_at'>) {
   };
 }
 
-export async function registerRoutes(app: FastifyInstance, db = getDb()): Promise<void> {
+function isWishlistFilled(wishlist: {
+  want: string;
+  avoid: string;
+  links: WishlistLink[];
+}): boolean {
+  return (
+    wishlist.want.trim().length > 0 ||
+    wishlist.avoid.trim().length > 0 ||
+    wishlist.links.length > 0
+  );
+}
+
+export interface RouteNotifiers {
+  notifyDrawComplete?: typeof notifyDrawComplete;
+  notifyAnonymousMessage?: typeof notifyAnonymousMessage;
+  notifyWishlistFilled?: typeof notifyWishlistFilled;
+}
+
+export async function registerRoutes(
+  app: FastifyInstance,
+  db = getDb(),
+  notifiers: RouteNotifiers = {}
+): Promise<void> {
   const auth = (request: FastifyRequest, reply: FastifyReply) => requireAuth(request, reply, db);
+  const sendDrawComplete = notifiers.notifyDrawComplete ?? notifyDrawComplete;
+  const sendAnonymousMessage = notifiers.notifyAnonymousMessage ?? notifyAnonymousMessage;
+  const sendWishlistFilled = notifiers.notifyWishlistFilled ?? notifyWishlistFilled;
 
   app.get('/api/health', async () => ({ ok: true }));
 
@@ -448,6 +475,14 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       totalVoters: distinctVoters.size,
     };
 
+    const myWishlistLinks = parseWishlistLinks(meParticipant.wishlist_links);
+    const myWishlist = {
+      want: meParticipant.wishlist_want,
+      avoid: meParticipant.wishlist_avoid,
+      links: myWishlistLinks,
+    };
+    const myHasWishlist = isWishlistFilled(myWishlist);
+
     return {
       room: {
         id: room.id,
@@ -463,38 +498,39 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
         drawnAt: room.drawn_at,
         inviteUrl: buildRoomMiniAppUrl(room.code),
       },
-      myWishlist: {
-        want: meParticipant.wishlist_want,
-        avoid: meParticipant.wishlist_avoid,
-        links: parseWishlistLinks(meParticipant.wishlist_links),
-      },
+      myWishlist,
+      canEditWishlist: room.status === 'lobby' || !myHasWishlist,
       revealed: Boolean(meParticipant.revealed_at),
-      participants: participants.map((p) => ({
-        user: formatUser({
-          id: p.user_id,
-          first_name: p.first_name,
-          last_name: p.last_name,
-          username: p.username,
-          photo_url: p.photo_url,
-          updated_at: p.updated_at,
-        }),
-        isOwner: p.user_id === room.owner_id,
-        hasWishlist:
-          p.wishlist_want.trim().length > 0 ||
-          p.wishlist_avoid.trim().length > 0 ||
-          parseWishlistLinks(p.wishlist_links).length > 0,
-        joinedAt: p.joined_at,
-        ...(isOwner
-          ? {
-              revealed: Boolean(p.revealed_at),
-              wishlist: {
-                want: p.wishlist_want,
-                avoid: p.wishlist_avoid,
-                links: parseWishlistLinks(p.wishlist_links),
-              },
-            }
-          : {}),
-      })),
+      participants: participants.map((p) => {
+        const links = parseWishlistLinks(p.wishlist_links);
+        return {
+          user: formatUser({
+            id: p.user_id,
+            first_name: p.first_name,
+            last_name: p.last_name,
+            username: p.username,
+            photo_url: p.photo_url,
+            updated_at: p.updated_at,
+          }),
+          isOwner: p.user_id === room.owner_id,
+          hasWishlist: isWishlistFilled({
+            want: p.wishlist_want,
+            avoid: p.wishlist_avoid,
+            links,
+          }),
+          joinedAt: p.joined_at,
+          ...(isOwner
+            ? {
+                revealed: Boolean(p.revealed_at),
+                wishlist: {
+                  want: p.wishlist_want,
+                  avoid: p.wishlist_avoid,
+                  links,
+                },
+              }
+            : {}),
+        };
+      }),
       exclusions: exclusions.map((e) => ({
         id: e.id,
         giverId: e.giver_id,
@@ -619,37 +655,66 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       return reply.code(400).send({ error: 'Некорректный ID участника' });
     }
 
-    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
-    if (!room) return reply.code(404).send({ error: 'Комната не найдена' });
-    if (room.owner_id !== user.id) {
-      return reply.code(403).send({ error: 'Только организатор может редактировать чужой вишлист' });
-    }
-
-    const target = db
-      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
-      .get(room.id, targetId);
-    if (!target) {
-      return reply.code(404).send({ error: 'Участник не найден в этой комнате' });
-    }
-
     const parsed = wishlistSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Неверные данные' });
+
+    const outcome = db.transaction(() => {
+      const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+      if (!room) return { status: 404 as const, error: 'Комната не найдена' };
+      if (room.owner_id !== user.id) {
+        return { status: 403 as const, error: 'Только организатор может редактировать чужой вишлист' };
+      }
+
+      const target = db
+        .prepare('SELECT * FROM participants WHERE room_id = ? AND user_id = ?')
+        .get(room.id, targetId) as ParticipantRow | undefined;
+      if (!target) return { status: 404 as const, error: 'Участник не найден в этой комнате' };
+
+      if (!parsed.success) {
+        return {
+          status: 400 as const,
+          error: parsed.error.issues[0]?.message ?? 'Неверные данные',
+        };
+      }
+
+      const hadWishlist = isWishlistFilled({
+        want: target.wishlist_want,
+        avoid: target.wishlist_avoid,
+        links: parseWishlistLinks(target.wishlist_links),
+      });
+      const willHaveWishlist = isWishlistFilled(parsed.data);
+
+      db.prepare(
+        `
+        UPDATE participants
+        SET wishlist_want = ?, wishlist_avoid = ?, wishlist_links = ?
+        WHERE room_id = ? AND user_id = ?
+      `
+      ).run(
+        parsed.data.want,
+        parsed.data.avoid,
+        JSON.stringify(parsed.data.links),
+        room.id,
+        targetId
+      );
+
+      let santaUserId: number | null = null;
+      if (room.status === 'drawn' && !hadWishlist && willHaveWishlist) {
+        const assignment = db
+          .prepare('SELECT giver_id FROM assignments WHERE room_id = ? AND receiver_id = ?')
+          .get(room.id, targetId) as { giver_id: number } | undefined;
+        santaUserId = assignment?.giver_id ?? null;
+      }
+
+      return { status: 200 as const, notifyRoom: santaUserId !== null ? room : null, santaUserId };
+    })();
+
+    if (outcome.status !== 200) {
+      return reply.code(outcome.status).send({ error: outcome.error });
     }
 
-    db.prepare(
-      `
-      UPDATE participants
-      SET wishlist_want = ?, wishlist_avoid = ?, wishlist_links = ?
-      WHERE room_id = ? AND user_id = ?
-    `
-    ).run(
-      parsed.data.want,
-      parsed.data.avoid,
-      JSON.stringify(parsed.data.links),
-      room.id,
-      targetId
-    );
+    if (outcome.notifyRoom && outcome.santaUserId !== null) {
+      void sendWishlistFilled(outcome.notifyRoom, outcome.santaUserId);
+    }
 
     return { ok: true };
   });
@@ -717,29 +782,78 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
     if (!user) return;
 
     const { id } = request.params as { id: string };
-    const exists = db
-      .prepare('SELECT 1 FROM participants WHERE room_id = ? AND user_id = ?')
-      .get(id, user.id);
-    if (!exists) return reply.code(403).send({ error: 'Вы не состоите в этой комнате' });
-
     const parsed = wishlistSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Неверные данные' });
+
+    const outcome = db.transaction(() => {
+      const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(id) as RoomRow | undefined;
+      if (!room) return { status: 404 as const, error: 'Комната не найдена' };
+
+      const participant = db
+        .prepare('SELECT * FROM participants WHERE room_id = ? AND user_id = ?')
+        .get(room.id, user.id) as ParticipantRow | undefined;
+      if (!participant) return { status: 403 as const, error: 'Вы не состоите в этой комнате' };
+
+      if (!parsed.success) {
+        return {
+          status: 400 as const,
+          error: parsed.error.issues[0]?.message ?? 'Неверные данные',
+        };
+      }
+
+      const hadWishlist = isWishlistFilled({
+        want: participant.wishlist_want,
+        avoid: participant.wishlist_avoid,
+        links: parseWishlistLinks(participant.wishlist_links),
+      });
+      const willHaveWishlist = isWishlistFilled(parsed.data);
+
+      if (room.status === 'drawn') {
+        if (hadWishlist) {
+          return {
+            status: 409 as const,
+            error: 'После жеребьёвки нельзя редактировать уже заполненный вишлист',
+          };
+        }
+        if (!willHaveWishlist) {
+          return {
+            status: 400 as const,
+            error: 'Заполните хотя бы одно поле вишлиста или добавьте ссылку',
+          };
+        }
+      }
+
+      db.prepare(
+        `
+        UPDATE participants
+        SET wishlist_want = ?, wishlist_avoid = ?, wishlist_links = ?
+        WHERE room_id = ? AND user_id = ?
+      `
+      ).run(
+        parsed.data.want,
+        parsed.data.avoid,
+        JSON.stringify(parsed.data.links),
+        room.id,
+        user.id
+      );
+
+      let santaUserId: number | null = null;
+      if (room.status === 'drawn' && !hadWishlist && willHaveWishlist) {
+        const assignment = db
+          .prepare('SELECT giver_id FROM assignments WHERE room_id = ? AND receiver_id = ?')
+          .get(room.id, user.id) as { giver_id: number } | undefined;
+        santaUserId = assignment?.giver_id ?? null;
+      }
+
+      return { status: 200 as const, notifyRoom: santaUserId !== null ? room : null, santaUserId };
+    })();
+
+    if (outcome.status !== 200) {
+      return reply.code(outcome.status).send({ error: outcome.error });
     }
 
-    db.prepare(
-      `
-      UPDATE participants
-      SET wishlist_want = ?, wishlist_avoid = ?, wishlist_links = ?
-      WHERE room_id = ? AND user_id = ?
-    `
-    ).run(
-      parsed.data.want,
-      parsed.data.avoid,
-      JSON.stringify(parsed.data.links),
-      id,
-      user.id
-    );
+    if (outcome.notifyRoom && outcome.santaUserId !== null) {
+      void sendWishlistFilled(outcome.notifyRoom, outcome.santaUserId);
+    }
 
     return { ok: true };
   });
@@ -856,7 +970,7 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
     });
     tx();
 
-    void notifyDrawComplete(room, participantIds);
+    void sendDrawComplete(room, participantIds);
 
     return { ok: true };
   });
@@ -970,7 +1084,7 @@ export async function registerRoutes(app: FastifyInstance, db = getDb()): Promis
       )
       .run(room.id, assignment.giver_id, assignment.receiver_id, senderRole, parsed.data.body);
 
-    void notifyAnonymousMessage(room, targetUserId, senderRole, parsed.data.body);
+    void sendAnonymousMessage(room, targetUserId, senderRole, parsed.data.body);
 
     return reply.code(201).send({
       id: Number(info.lastInsertRowid),

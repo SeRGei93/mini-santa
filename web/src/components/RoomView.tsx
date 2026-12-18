@@ -4,10 +4,12 @@ import {
   Check,
   Copy,
   Crown,
+  ExternalLink,
   Gift,
   Heart,
   Home,
   Link2,
+  Lock,
   LogOut,
   MessageCircle,
   Plus,
@@ -81,6 +83,8 @@ export function RoomView({
         setAvoid(res.myWishlist.avoid);
         setLinks(res.myWishlist.links);
         if (setDefaultTab) {
+          setNewLinkTitle('');
+          setNewLinkUrl('');
           setTab(res.room.status === 'drawn' ? 'gift' : 'main');
         }
       } catch (err) {
@@ -124,12 +128,50 @@ export function RoomView({
 
   const handleSaveWishlist = async (e: FormEvent) => {
     e.preventDefault();
+    if (!data || !data.canEditWishlist) return;
+
+    const draftTitle = newLinkTitle.trim();
+    const draftUrl = newLinkUrl.trim();
+    let linksToSave = links;
+
+    if (draftTitle && draftUrl) {
+      if (!/^https?:\/\//i.test(draftUrl)) {
+        onToast('Ссылка должна начинаться с https:// или http://');
+        return;
+      }
+      if (links.length >= 10) {
+        onToast('Можно добавить максимум 10 ссылок');
+        return;
+      }
+      linksToSave = [...links, { title: draftTitle, url: draftUrl }];
+    } else if (draftTitle || draftUrl) {
+      onToast('Заполни название и ссылку или очисти поля ссылки');
+      return;
+    }
+
+    const isPostDrawFirstFill = data.room.status === 'drawn' && data.canEditWishlist;
+    if (
+      isPostDrawFirstFill &&
+      want.trim().length === 0 &&
+      avoid.trim().length === 0 &&
+      linksToSave.length === 0
+    ) {
+      onToast('Заполни хотя бы одно поле вишлиста или добавь ссылку');
+      return;
+    }
+
     setSavingWishlist(true);
     haptic('light');
     try {
-      await api.saveWishlist(roomId, { want, avoid, links });
+      await api.saveWishlist(roomId, { want, avoid, links: linksToSave });
+      setNewLinkTitle('');
+      setNewLinkUrl('');
       haptic('success');
-      onToast('Вишлист сохранён 🎁');
+      onToast(
+        isPostDrawFirstFill
+          ? 'Вишлист сохранён 🎁 Тайный Санта получит уведомление'
+          : 'Вишлист сохранён 🎁'
+      );
       await loadRoom(false);
     } catch (err) {
       haptic('error');
@@ -250,8 +292,14 @@ export function RoomView({
     );
   }
 
-  const { room, participants, exclusions, recipient, datePoll } = data;
+  const { room, participants, exclusions, recipient, datePoll, canEditWishlist, myWishlist } = data;
   const userNameById = new Map(participants.map((p) => [p.user.id, p.user.displayName]));
+  const isPostDrawFirstFill = room.status === 'drawn' && canEditWishlist;
+  const hasDraftWishlistContent =
+    want.trim().length > 0 ||
+    avoid.trim().length > 0 ||
+    links.length > 0 ||
+    (newLinkTitle.trim().length > 0 && newLinkUrl.trim().length > 0);
 
   const tabs: Array<{ id: RoomTab; label: string; icon: ReactNode }> = [];
   if (room.status === 'drawn') {
@@ -503,104 +551,165 @@ export function RoomView({
       )}
 
       {/* Tab: My Wishlist */}
-      {tab === 'wishlist' && (
-        <form onSubmit={handleSaveWishlist} className="glass-card space-y-4 rounded-3xl p-5">
-          <div>
-            <label className="text-xs font-semibold text-amber-200">
-              🎁 Что мне хочется получить
-            </label>
-            <textarea
-              value={want}
-              onChange={(e) => setWant(e.target.value)}
-              rows={4}
-              maxLength={1500}
-              placeholder="Например: хороший зерновой кофе, книга по истории, тёплый плед, набор специй для глинтвейна..."
-              className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-rose-300">
-              🚫 Чего точно не дарить
-            </label>
-            <textarea
-              value={avoid}
-              onChange={(e) => setAvoid(e.target.value)}
-              rows={2}
-              maxLength={800}
-              placeholder="Аллергии, нелюбимые запахи, сувениры..."
-              className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
-              <Link2 className="h-3.5 w-3.5" />
-              Ссылки на конкретные подарки (до 10)
-            </label>
-
-            {links.length > 0 && (
-              <div className="mt-2 space-y-2">
-                {links.map((item, idx) => (
-                  <div
-                    key={`${item.url}-${idx}`}
-                    className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-amber-50">{item.title}</div>
-                      <div className="truncate text-amber-100/50">{item.url}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setLinks((prev) => prev.filter((_, i) => i !== idx))}
-                      className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/15"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+      {tab === 'wishlist' &&
+        (canEditWishlist ? (
+          <form onSubmit={handleSaveWishlist} className="glass-card space-y-4 rounded-3xl p-5">
+            {isPostDrawFirstFill && (
+              <div className="rounded-2xl border border-amber-300/25 bg-amber-400/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-100/90">
+                Вишлист можно заполнить один раз после жеребьёвки — после сохранения редактировать
+                его уже не получится, а твой Тайный Санта получит уведомление.
               </div>
             )}
 
-            {links.length < 10 && (
-              <div className="mt-2 space-y-2 rounded-2xl border border-white/10 bg-black/20 p-3">
-                <input
-                  type="text"
-                  value={newLinkTitle}
-                  onChange={(e) => setNewLinkTitle(e.target.value)}
-                  placeholder="Название (например, Кружка на 21vek.by)"
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/50 focus:outline-none"
-                />
-                <div className="flex gap-2">
+            <div>
+              <label className="text-xs font-semibold text-amber-200">
+                🎁 Что мне хочется получить
+              </label>
+              <textarea
+                value={want}
+                onChange={(e) => setWant(e.target.value)}
+                rows={4}
+                maxLength={1500}
+                placeholder="Например: хороший зерновой кофе, книга по истории, тёплый плед, набор специй для глинтвейна..."
+                className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-rose-300">
+                🚫 Чего точно не дарить
+              </label>
+              <textarea
+                value={avoid}
+                onChange={(e) => setAvoid(e.target.value)}
+                rows={2}
+                maxLength={800}
+                placeholder="Аллергии, нелюбимые запахи, сувениры..."
+                className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-sm text-amber-50 placeholder-amber-100/35 focus:border-amber-400/60 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+                <Link2 className="h-3.5 w-3.5" />
+                Ссылки на конкретные подарки (до 10)
+              </label>
+
+              {links.length > 0 && (
+                <div className="mt-2 space-y-2">
+                  {links.map((item, idx) => (
+                    <div
+                      key={`${item.url}-${idx}`}
+                      className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium text-amber-50">{item.title}</div>
+                        <div className="truncate text-amber-100/50">{item.url}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLinks((prev) => prev.filter((_, i) => i !== idx))}
+                        className="rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {links.length < 10 && (
+                <div className="mt-2 space-y-2 rounded-2xl border border-white/10 bg-black/20 p-3">
                   <input
-                    type="url"
-                    value={newLinkUrl}
-                    onChange={(e) => setNewLinkUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/50 focus:outline-none"
+                    type="text"
+                    value={newLinkTitle}
+                    onChange={(e) => setNewLinkTitle(e.target.value)}
+                    placeholder="Название (например, Кружка на 21vek.by)"
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/50 focus:outline-none"
                   />
-                  <button
-                    type="button"
-                    onClick={handleAddLink}
-                    className="flex items-center gap-1 rounded-xl bg-white/12 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-white/20"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Добавить
-                  </button>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={newLinkUrl}
+                      onChange={(e) => setNewLinkUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-amber-50 placeholder-amber-100/35 focus:border-amber-400/50 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddLink}
+                      className="flex items-center gap-1 rounded-xl bg-white/12 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-white/20"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Добавить
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingWishlist || (isPostDrawFirstFill && !hasDraftWishlistContent)}
+              className="btn-gold w-full rounded-2xl px-4 py-3 text-sm disabled:opacity-50"
+            >
+              {savingWishlist ? 'Сохраняем...' : 'Сохранить вишлист'}
+            </button>
+          </form>
+        ) : (
+          <div className="glass-card space-y-4 rounded-3xl p-5">
+            <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-3 text-xs leading-relaxed text-amber-100/80">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+              <span>
+                После жеребьёвки заполненный вишлист нельзя редактировать. Если нужно что-то
+                уточнить, напиши своему Санте в анонимном чате.
+              </span>
+            </div>
+
+            {myWishlist.want && (
+              <div>
+                <div className="text-xs font-semibold text-amber-200">
+                  🎁 Что мне хочется получить
+                </div>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-amber-50/90">
+                  {myWishlist.want}
+                </p>
+              </div>
+            )}
+
+            {myWishlist.avoid && (
+              <div>
+                <div className="text-xs font-semibold text-rose-300">🚫 Чего точно не дарить</div>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-amber-50/80">
+                  {myWishlist.avoid}
+                </p>
+              </div>
+            )}
+
+            {myWishlist.links.length > 0 && (
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+                  <Link2 className="h-3.5 w-3.5" />
+                  Ссылки на конкретные подарки
+                </div>
+                <div className="mt-2 space-y-2">
+                  {myWishlist.links.map((link, idx) => (
+                    <a
+                      key={`${link.url}-${idx}`}
+                      href={link.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-amber-100 transition hover:bg-white/10"
+                    >
+                      <span className="truncate">{link.title}</span>
+                      <ExternalLink className="h-4 w-4 shrink-0 text-amber-300" />
+                    </a>
+                  ))}
                 </div>
               </div>
             )}
           </div>
-
-          <button
-            type="submit"
-            disabled={savingWishlist}
-            className="btn-gold w-full rounded-2xl px-4 py-3 text-sm disabled:opacity-50"
-          >
-            {savingWishlist ? 'Сохраняем...' : 'Сохранить вишлист'}
-          </button>
-        </form>
-      )}
+        ))}
 
       {/* Tab: Exclusions (Owner only, before draw) */}
       {tab === 'exclusions' && room.isOwner && room.status === 'lobby' && (

@@ -95,6 +95,7 @@ export interface RoomDetailResponse {
     inviteUrl: string;
   };
   myWishlist: WishlistData;
+  canEditWishlist: boolean;
   revealed: boolean;
   participants: RoomParticipant[];
   exclusions: ExclusionItem[];
